@@ -1,0 +1,2120 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XMA.IA — Energy & Asset Performance Suite</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js para visualização de séries temporais e espectros -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            navy: {
+              950: '#060A13',
+              900: '#0B1221',
+              850: '#101A2F',
+              800: '#15223B',
+              700: '#1E3052',
+            },
+            electric: {
+              400: '#38BDF8',
+              500: '#0EA5E9',
+              600: '#0284C7',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0B1221; }
+    ::-webkit-scrollbar-thumb { background: #1E3052; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #38BDF8; }
+    @keyframes pulseSlow { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    .animate-pulse-slow { animation: pulseSlow 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+  </style>
+</head>
+<body class="bg-navy-950 text-slate-100 font-sans antialiased selection:bg-electric-500 selection:text-white overflow-x-hidden">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Modal Simulado de Ordem de Serviço (Integração Mendix / Console MA.IA) -->
+  <div id="osModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="bg-navy-900 border border-navy-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl transform transition-all">
+      <div class="flex items-center justify-between border-b border-navy-800 pb-4 mb-4">
+        <div class="flex items-center gap-2.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-electric-400 animate-pulse"></span>
+          <h3 class="text-base font-semibold text-white">Integração Console MA.IA → Mendix</h3>
+        </div>
+        <button onclick="closeOsModal()" class="text-slate-400 hover:text-white p-1 rounded-lg transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+      </div>
+      <div class="space-y-4 text-sm">
+        <div class="bg-navy-950/80 border border-navy-800 rounded-xl p-3.5">
+          <span class="text-xs font-mono text-electric-400 uppercase tracking-wider">Ativo Identificado</span>
+          <p id="modalAssetTitle" class="font-semibold text-white mt-0.5">Sensor #02 — Bomba Recirculação 01 (150 cv)</p>
+          <p id="modalAssetDesc" class="text-xs text-slate-400 mt-1">Anomalia detectada pela camada agêntica.</p>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-400 mb-1.5">Prioridade da Ordem de Serviço</label>
+          <select id="modalPriority" class="w-full bg-navy-850 border border-navy-700 rounded-xl px-3 py-2.5 text-slate-200 focus:outline-none focus:border-electric-400">
+            <option value="ALTA">P2 - Alta (Intervenção Programada em 48h)</option>
+            <option value="CRITICA">P1 - Crítica (Risco de Parada Imediata)</option>
+            <option value="MEDIA">P3 - Média (Próxima Parada Preventiva)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-400 mb-1.5">Diagnóstico Prescritivo Anexado</label>
+          <textarea id="modalNotes" rows="3" class="w-full bg-navy-850 border border-navy-700 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-electric-400"></textarea>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-navy-800">
+        <button onclick="closeOsModal()" class="px-4 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-navy-800 transition">Cancelar</button>
+        <button onclick="confirmOsCreation()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-electric-500 hover:bg-electric-400 text-navy-950 transition shadow-lg shadow-electric-500/20">
+          Transmitir OS ao Mendix
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Layout Wrapper -->
+  <div class="min-h-screen flex flex-col lg:flex-row">
+
+    <!-- Sidebar Navigation -->
+    <aside class="w-full lg:w-72 bg-navy-900 border-b lg:border-b-0 lg:border-r border-navy-800 flex flex-col justify-between shrink-0">
+      <div>
+        <!-- Brand Header -->
+        <div class="p-5 border-b border-navy-800 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-electric-400 to-blue-600 flex items-center justify-center shadow-lg shadow-electric-500/20">
+              <svg class="w-6 h-6 text-navy-950" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+            </div>
+            <div>
+              <span class="font-bold text-lg tracking-tight text-white">XMA<span class="text-electric-400">.IA</span></span>
+              <span class="block text-[10px] font-mono uppercase tracking-widest text-slate-400">Energy & Asset Suite</span>
+            </div>
+          </div>
+          <button onclick="toggleMobileMenu()" class="lg:hidden p-2 rounded-xl bg-navy-850 text-slate-300">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+          </button>
+        </div>
+
+        <!-- Plant Selector Context -->
+        <div class="p-4 border-b border-navy-800/80 bg-navy-950/40 space-y-2">
+          <label class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold block">Unidade Industrial</label>
+          <select id="plantSelector" onchange="handlePlantChange(this.value)" class="w-full bg-navy-850 border border-navy-700 rounded-xl px-3 py-2 text-xs font-medium text-slate-200 focus:outline-none focus:border-electric-400 transition cursor-pointer">
+            <option value="vivix_forno">Planta Vivix — Forno Float & Utilidades</option>
+            <option value="vivix_sub">Planta Vivix — Subestação Principal 13.8kV</option>
+            <option value="vivix_comp">Planta Vivix — Central de Ar Comprimido</option>
+          </select>
+          <div class="pt-1 flex items-center justify-between text-[11px] text-slate-400">
+            <span>Kit Piloto LabProcel</span>
+            <span class="font-mono text-emerald-400">5/5 ONLINE</span>
+          </div>
+        </div>
+
+        <!-- Navigation Menu -->
+        <nav id="navLinks" class="hidden lg:flex flex-col p-3 space-y-1.5">
+          <button onclick="switchTab('executivo')" data-tab="executivo" class="nav-btn active flex items-center gap-3 px-3.5 py-3 rounded-xl text-xs font-semibold bg-electric-500/15 text-electric-400 border border-electric-500/30 transition text-left">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+            <div>
+              <span>Visão Executiva & Eficiência</span>
+              <span class="block text-[10px] font-normal text-slate-400">Custo, Demanda & Agentes IA</span>
+            </div>
+          </button>
+
+          <button onclick="switchTab('trifasico')" data-tab="trifasico" class="nav-btn flex items-center gap-3 px-3.5 py-3 rounded-xl text-xs font-medium text-slate-300 hover:bg-navy-850 border border-transparent transition text-left">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+            <div>
+              <span>Diagnóstico Trifásico</span>
+              <span class="block text-[10px] font-normal text-slate-500">Diagrama Fasorial, Neutro & RTC</span>
+            </div>
+          </button>
+
+          <button onclick="switchTab('ativos')" data-tab="ativos" class="nav-btn flex items-center gap-3 px-3.5 py-3 rounded-xl text-xs font-medium text-slate-300 hover:bg-navy-850 border border-transparent transition text-left">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+            <div>
+              <span>Saúde de Ativos Industriais</span>
+              <span class="block text-[10px] font-normal text-slate-500">Motores, Capacitores & Compressores</span>
+            </div>
+          </button>
+
+          <button onclick="switchTab('qualidade')" data-tab="qualidade" class="nav-btn flex items-center gap-3 px-3.5 py-3 rounded-xl text-xs font-medium text-slate-300 hover:bg-navy-850 border border-transparent transition text-left">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            <div>
+              <span>Qualidade de Energia & ITIC</span>
+              <span class="block text-[10px] font-normal text-slate-500">PRODIST Mód. 8, Harmônicas & VTCD</span>
+            </div>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Hardware & Edge Telemetry Status Footer -->
+      <div class="hidden lg:block p-4 m-3 rounded-2xl bg-navy-950/90 border border-navy-800 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span id="sidebarSensorTag" class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">KIT 5 SENSORES</span>
+          <span class="flex items-center gap-1.5 text-[10px] font-mono text-emerald-400">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse-slow"></span>
+            <span id="sidebarMeshHop">MESH/MQTT</span>
+          </span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-[11px] font-mono">
+          <div class="bg-navy-900 p-2 rounded-xl border border-navy-800">
+            <span class="text-slate-500 block text-[9px]">AMOSTRAGEM</span>
+            <span class="text-slate-200 font-semibold">19k/ciclo</span>
+          </div>
+          <div class="bg-navy-900 p-2 rounded-xl border border-navy-800">
+            <span class="text-slate-500 block text-[9px]">TRUE RMS</span>
+            <span class="text-electric-400 font-semibold">60 val/s</span>
+          </div>
+          <div class="bg-navy-900 p-2 rounded-xl border border-navy-800">
+            <span class="text-slate-500 block text-[9px]">TEMP. CHIP</span>
+            <span id="sidebarChipTemp" class="text-slate-200 font-semibold">41.8 °C</span>
+          </div>
+          <div class="bg-navy-900 p-2 rounded-xl border border-navy-800">
+            <span class="text-slate-500 block text-[9px]">RTC / RTP</span>
+            <span id="sidebarRatioTag" class="text-emerald-400 font-semibold">60 / 1</span>
+          </div>
+        </div>
+        <div class="text-[10px] text-slate-500 text-center pt-1">
+          Fomento LabProcel • Integração Mendix
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 flex flex-col min-w-0">
+      
+      <!-- Top Bar -->
+      <header class="bg-navy-900/90 backdrop-blur-md border-b border-navy-800 px-4 sm:px-6 py-3.5 sticky top-0 z-30 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2 text-xs text-slate-400">
+              <span>Vivix Vidros Planos</span>
+              <span>/</span>
+              <span id="breadcrumbPlant" class="text-electric-400 font-medium">Forno Float & Utilidades</span>
+              <span>/</span>
+              <span id="breadcrumbSensor" class="text-slate-200 font-mono text-[11px]">Visão Consolidada (Kit 5 Sensores)</span>
+            </div>
+            <h1 id="pageTitle" class="text-lg sm:text-xl font-bold text-white tracking-tight">Visão Executiva & Eficiência Operacional</h1>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <!-- Live Stream Toggle -->
+            <button id="liveToggleBtn" onclick="toggleLiveStream()" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-navy-850 border border-navy-700 hover:border-electric-500/50 text-xs font-medium transition">
+              <span id="liveDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+              <span id="liveText" class="text-slate-200 font-mono">AO VIVO (1s)</span>
+            </button>
+
+            <!-- Timestamp -->
+            <div class="hidden sm:flex flex-col items-end font-mono text-[11px] bg-navy-950 px-3 py-1.5 rounded-xl border border-navy-800">
+              <span class="text-slate-400">ÚLTIMO PACOTE MQTT</span>
+              <span id="liveClock" class="text-electric-400 font-semibold">--:--:--</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Barra Persistente de Seleção dos 5 Sensores do Kit -->
+        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pt-2.5 border-t border-navy-800/80">
+          <div class="flex items-center gap-1.5 overflow-x-auto pb-1 xl:pb-0" id="sensorPillsContainer">
+            <button onclick="selectSensor('all')" data-sensor="all" class="sensor-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold font-mono bg-electric-500 text-navy-950 shadow-md transition">
+              Kit Consolidado (5)
+            </button>
+            <button onclick="selectSensor('s1')" data-sensor="s1" class="sensor-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium font-mono bg-navy-850 text-slate-300 border border-navy-700 hover:border-electric-400/50 transition">
+              #01 QGBT Geral
+            </button>
+            <button onclick="selectSensor('s2')" data-sensor="s2" class="sensor-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium font-mono bg-navy-850 text-slate-300 border border-navy-700 hover:border-electric-400/50 transition flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              #02 Bomba 150cv
+            </button>
+            <button onclick="selectSensor('s3')" data-sensor="s3" class="sensor-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium font-mono bg-navy-850 text-slate-300 border border-navy-700 hover:border-electric-400/50 transition flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+              #03 Banco Cap.
+            </button>
+            <button onclick="selectSensor('s4')" data-sensor="s4" class="sensor-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium font-mono bg-navy-850 text-slate-300 border border-navy-700 hover:border-electric-400/50 transition">
+              #04 Compressor 02
+            </button>
+            <button onclick="selectSensor('s5')" data-sensor="s5" class="sensor-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium font-mono bg-navy-850 text-slate-300 border border-navy-700 hover:border-electric-400/50 transition flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              #05 Inversores Float
+            </button>
+          </div>
+
+          <!-- Telemetria Edge do Sensor Selecionado -->
+          <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono bg-navy-950/90 px-3 py-1.5 rounded-xl border border-navy-800 shrink-0">
+            <span class="flex items-center gap-1.5 text-emerald-400 font-semibold">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              <span id="edgeBadgeStatus">ONLINE</span>
+            </span>
+            <span class="text-navy-700">|</span>
+            <span class="text-slate-400">Temp: <strong id="edgeBadgeTemp" class="text-slate-200">41,8°C</strong></span>
+            <span class="text-navy-700">|</span>
+            <span class="text-slate-400">Rota: <strong id="edgeBadgeMesh" class="text-electric-400">5 Nós → Conc.</strong></span>
+            <span class="text-navy-700">|</span>
+            <span class="text-slate-400">RTC/RTP: <strong id="edgeBadgeRatio" class="text-slate-200">60/1</strong></span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Content Views Container -->
+      <div class="p-4 sm:p-6 space-y-6 flex-1">
+
+        <!-- =========================================================
+             TELA 1: VISÃO EXECUTIVA & EFICIÊNCIA (CUSTO & MARGEM)
+             ========================================================= -->
+        <section id="view-executivo" class="tab-view space-y-6">
+          
+          <!-- KPI Row -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <!-- KPI 1: Potência Ativa Total -->
+            <div class="bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg relative overflow-hidden">
+              <div class="flex items-center justify-between mb-3">
+                <span id="kpi1Label" class="text-xs font-medium text-slate-400">Potência Ativa Total (Kit)</span>
+                <span class="p-2 rounded-xl bg-electric-500/10 text-electric-400">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                </span>
+              </div>
+              <div class="flex items-baseline gap-2">
+                <span id="kpiActivePower" class="text-2xl sm:text-3xl font-bold font-mono text-white">1.428,5</span>
+                <span class="text-xs font-mono text-slate-400">kW</span>
+              </div>
+              <div class="mt-3 flex items-center justify-between text-xs">
+                <span id="kpi1Trend" class="text-emerald-400 flex items-center gap-1 font-medium">
+                  -3,2% vs. turno anterior
+                </span>
+                <span id="kpi1Apparent" class="text-slate-500 font-mono">1.519,7 kVA</span>
+              </div>
+            </div>
+
+            <!-- KPI 2: Demanda Contratada vs Atual -->
+            <div class="bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg">
+              <div class="flex items-center justify-between mb-3">
+                <span id="kpi2Label" class="text-xs font-medium text-slate-400">Demanda Atual vs. Contratada</span>
+                <span id="kpi2Badge" class="text-[11px] font-mono px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">84,0%</span>
+              </div>
+              <div class="flex items-baseline gap-2">
+                <span id="kpiDemand" class="text-2xl sm:text-3xl font-bold font-mono text-white">1.428</span>
+                <span id="kpiDemandMax" class="text-xs font-mono text-slate-400">/ 1.700 kW</span>
+              </div>
+              <div class="mt-3">
+                <div class="w-full h-2 bg-navy-950 rounded-full overflow-hidden border border-navy-800">
+                  <div id="demandBar" class="h-full bg-gradient-to-r from-electric-500 to-emerald-400 rounded-full transition-all duration-500" style="width: 84%"></div>
+                </div>
+                <div class="flex justify-between text-[11px] text-slate-400 mt-1.5">
+                  <span id="kpi2Margin">Margem segura: <strong class="text-slate-200">272 kW</strong></span>
+                  <span class="text-amber-400">Ponta: 17h30–20h30</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- KPI 3: Fator de Potência Global -->
+            <div class="bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg">
+              <div class="flex items-center justify-between mb-3">
+                <span id="kpi3Label" class="text-xs font-medium text-slate-400">Fator de Potência</span>
+                <span id="kpi3Badge" class="text-[11px] font-mono px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">CONFORME</span>
+              </div>
+              <div class="flex items-baseline gap-2">
+                <span id="kpiPowerFactor" class="text-2xl sm:text-3xl font-bold font-mono text-emerald-400">0,942</span>
+                <span id="kpi3Nature" class="text-xs font-mono text-slate-400">Indutivo</span>
+              </div>
+              <div class="mt-3 flex items-center justify-between text-xs">
+                <span class="text-slate-400">Meta ANEEL: <strong class="text-white font-mono">≥ 0,920</strong></span>
+                <span id="kpi3Reactive" class="text-slate-400 font-mono">512,4 kVAr</span>
+              </div>
+            </div>
+
+            <!-- KPI 4: Economia / Custo Evitado -->
+            <div class="bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg">
+              <div class="flex items-center justify-between mb-3">
+                <span id="kpi4Label" class="text-xs font-medium text-slate-400">Custo Evitado (Mês Atual)</span>
+                <span class="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                </span>
+              </div>
+              <div class="flex items-baseline gap-1.5">
+                <span class="text-sm font-mono text-emerald-400">R$</span>
+                <span id="kpi4Value" class="text-2xl sm:text-3xl font-bold font-mono text-white">38.490,00</span>
+              </div>
+              <div class="mt-3 flex items-center justify-between text-xs">
+                <span id="kpi4Sub" class="text-slate-400">Multa reativo evitada + OEE</span>
+                <span id="kpi4Tag" class="text-electric-400 font-mono">ROI 4,2 meses</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Chart + Specific Efficiency Row -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- Curva de Carga 24h (Intervalos de 5 min) -->
+            <div class="lg:col-span-2 bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg flex flex-col">
+              <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                  <h2 id="loadCurveTitle" class="text-sm font-semibold text-white">Curva de Carga 24h (Integração 5 minutos)</h2>
+                  <p class="text-xs text-slate-400">Potência Ativa (kW) vs. Potência Reativa (kVAr) com destaque para Horário de Ponta</p>
+                </div>
+                <div class="flex items-center gap-3 text-xs">
+                  <span class="flex items-center gap-1.5 text-slate-300">
+                    <span class="w-3 h-3 rounded-sm bg-electric-400"></span> Ativa (kW)
+                  </span>
+                  <span class="flex items-center gap-1.5 text-slate-300">
+                    <span class="w-3 h-3 rounded-sm bg-amber-400"></span> Reativa (kVAr)
+                  </span>
+                  <span class="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-rose-400 font-mono text-[10px]">
+                    PONTA 17:30–20:30
+                  </span>
+                </div>
+              </div>
+              <div class="relative h-72 w-full">
+                <canvas id="loadCurveChart"></canvas>
+              </div>
+            </div>
+
+            <!-- Indicador de Eficiência Específica (kWh / Tonelada) -->
+            <div class="bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between mb-2">
+                  <h2 class="text-sm font-semibold text-white">Eficiência Específica de Processo</h2>
+                  <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-electric-500/15 text-electric-400">KPI PRODUÇÃO</span>
+                </div>
+                <p id="effSubtitle" class="text-xs text-slate-400 mb-5">Consumo energético por tonelada de vidro float fundido/beneficiado</p>
+
+                <div class="bg-navy-950 border border-navy-800 rounded-2xl p-4 text-center mb-4">
+                  <span class="text-[11px] uppercase tracking-wider text-slate-400 block mb-1">Índice Atual do Turno</span>
+                  <div class="flex items-baseline justify-center gap-2">
+                    <span id="effMainValue" class="text-3xl font-bold font-mono text-electric-400">114,8</span>
+                    <span id="effUnit" class="text-xs font-mono text-slate-400">kWh / ton</span>
+                  </div>
+                  <div id="effBadge" class="mt-2 inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400">
+                    <span>Meta: ≤ 118,0 kWh/ton</span>
+                    <span>•</span>
+                    <span>-2,7% (Ótimo)</span>
+                  </div>
+                </div>
+
+                <!-- Breakdown por Centro de Custo -->
+                <div id="effBreakdownContainer" class="space-y-3 text-xs">
+                  <!-- Populated dynamically per sensor -->
+                </div>
+              </div>
+
+              <div class="mt-4 pt-3 border-t border-navy-800 flex items-center justify-between text-[11px] text-slate-400">
+                <span id="effFooterLabel">Produção acumulada (24h):</span>
+                <span id="effFooterValue" class="font-mono font-semibold text-white">298,4 toneladas</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Feed de Insights da Camada Agêntica (Console MA.IA) -->
+          <div class="bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-electric-500 to-indigo-600 flex items-center justify-center text-white shadow-md">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path></svg>
+                </div>
+                <div>
+                  <div class="flex items-center gap-2">
+                    <h2 class="text-sm font-bold text-white">Console MA.IA — Agentes Autônomos de Energia & Manutenção</h2>
+                    <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-electric-500/15 text-electric-400 border border-electric-500/30">GEN.AI ATIVO</span>
+                  </div>
+                  <p class="text-xs text-slate-400">Correlação cruzada entre assinaturas elétricas (19k amostras/ciclo) e ordens de manutenção</p>
+                </div>
+              </div>
+            </div>
+
+            <div id="agenticInsightsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <!-- Populated dynamically per selected sensor -->
+            </div>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             TELA 2: DIAGNÓSTICO ELÉTRICO TRIFÁSICO (ENGENHARIA)
+             ========================================================= -->
+        <section id="view-trifasico" class="tab-view hidden space-y-6">
+          
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            
+            <!-- Diagrama Fasorial Interativo (SVG) -->
+            <div class="xl:col-span-5 bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg flex flex-col justify-between">
+              <div class="flex items-center justify-between mb-2">
+                <div>
+                  <h2 class="text-sm font-semibold text-white">Diagrama Fasorial em Tempo Real</h2>
+                  <p class="text-xs text-slate-400">Sequência de Fase: <strong class="text-emerald-400 font-mono">ABC (Direta)</strong></p>
+                </div>
+                <button onclick="simulateUnbalance()" id="btnSimulateUnbalance" class="px-3 py-1.5 rounded-xl bg-navy-850 hover:bg-navy-800 border border-navy-700 text-[11px] font-medium text-slate-300 transition">
+                  Simular Desequilíbrio
+                </button>
+              </div>
+
+              <!-- SVG Container -->
+              <div class="flex items-center justify-center my-4 bg-navy-950/80 rounded-2xl border border-navy-800 p-4">
+                <svg id="phasorSvg" viewBox="-160 -160 320 320" class="w-full max-w-[300px] h-auto">
+                  <!-- Grid Circles -->
+                  <circle cx="0" cy="0" r="130" fill="none" stroke="#1E3052" stroke-width="1" stroke-dasharray="3 3" />
+                  <circle cx="0" cy="0" r="85" fill="none" stroke="#1E3052" stroke-width="1" />
+                  <circle cx="0" cy="0" r="42" fill="none" stroke="#1E3052" stroke-width="1" stroke-dasharray="2 2" />
+                  <!-- Crosshairs -->
+                  <line x1="-140" y1="0" x2="140" y2="0" stroke="#15223B" stroke-width="1" />
+                  <line x1="0" y1="-140" x2="0" y2="140" stroke="#15223B" stroke-width="1" />
+                  
+                  <!-- Arrowhead Markers -->
+                  <defs>
+                    <marker id="arrowVa" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L7,3 z" fill="#EF4444" /></marker>
+                    <marker id="arrowVb" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L7,3 z" fill="#EAB308" /></marker>
+                    <marker id="arrowVc" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L7,3 z" fill="#3B82F6" /></marker>
+                    <marker id="arrowIa" markerWidth="7" markerHeight="7" refX="5" refY="2.5" orient="auto"><path d="M0,0 L0,5 L6,2.5 z" fill="#FCA5A5" /></marker>
+                    <marker id="arrowIb" markerWidth="7" markerHeight="7" refX="5" refY="2.5" orient="auto"><path d="M0,0 L0,5 L6,2.5 z" fill="#FDE047" /></marker>
+                    <marker id="arrowIc" markerWidth="7" markerHeight="7" refX="5" refY="2.5" orient="auto"><path d="M0,0 L0,5 L6,2.5 z" fill="#93C5FD" /></marker>
+                    <marker id="arrowIn" markerWidth="7" markerHeight="7" refX="5" refY="2.5" orient="auto"><path d="M0,0 L0,5 L6,2.5 z" fill="#34D399" /></marker>
+                  </defs>
+
+                  <!-- Dynamic Phasor Lines Group -->
+                  <g id="phasorVectors"></g>
+                </svg>
+              </div>
+
+              <!-- Legend & Neutral Current -->
+              <div class="space-y-2 text-xs">
+                <div class="grid grid-cols-3 gap-2 text-center font-mono text-[11px]">
+                  <div class="bg-navy-950 p-2 rounded-xl border border-rose-500/30 text-rose-400">Fase A (Va / Ia)</div>
+                  <div class="bg-navy-950 p-2 rounded-xl border border-amber-500/30 text-amber-400">Fase B (Vb / Ib)</div>
+                  <div class="bg-navy-950 p-2 rounded-xl border border-blue-500/30 text-blue-400">Fase C (Vc / Ic)</div>
+                </div>
+                <div class="bg-navy-950 border border-emerald-500/30 rounded-xl p-3 flex items-center justify-between">
+                  <span class="text-slate-300">Neutro Calculado (<code class="text-emerald-400">In = Ia+Ib+Ic</code>):</span>
+                  <span id="neutralCalcDisplay" class="font-mono font-bold text-emerald-400">21,90 A ∠ -129,2°</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Matriz Completa de Grandezas (Espelho API UFPE) + Configuração RTC/RTP -->
+            <div class="xl:col-span-7 space-y-6">
+              
+              <!-- Card Configuração Remota RTC/RTP -->
+              <div class="bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <div>
+                    <h2 class="text-sm font-semibold text-white">Parâmetros de Transformação & Frequência (Comissionamento)</h2>
+                    <p class="text-xs text-slate-400">Configuração remota de TCs/TPs no firmware do concentrador via MQTT/Modbus</p>
+                  </div>
+                  <div class="bg-navy-950 px-3 py-1.5 rounded-xl border border-navy-800 font-mono text-xs">
+                    Freq. Rede: <strong id="freqDisplay" class="text-electric-400">60,01 Hz</strong>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+                  <div>
+                    <label class="block text-[11px] font-mono text-slate-400 mb-1">Relação Corrente (RTC)</label>
+                    <input id="rtcInput" type="number" step="0.0001" value="60.0000" class="w-full bg-navy-950 border border-navy-700 rounded-xl px-3 py-2 font-mono text-xs text-white focus:outline-none focus:border-electric-400">
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-mono text-slate-400 mb-1">Relação Tensão (RTP)</label>
+                    <input id="rtpInput" type="number" step="0.0001" value="1.0000" class="w-full bg-navy-950 border border-navy-700 rounded-xl px-3 py-2 font-mono text-xs text-white focus:outline-none focus:border-electric-400">
+                  </div>
+                  <button onclick="applyRatioConfig()" class="w-full px-4 py-2 rounded-xl bg-electric-500 hover:bg-electric-400 text-navy-950 font-semibold text-xs transition shadow-md">
+                    Aplicar RTC / RTP
+                  </button>
+                </div>
+              </div>
+
+              <!-- Tabela de Grandezas Trifásicas -->
+              <div class="bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h2 class="text-sm font-semibold text-white">Matriz de Grandezas Elétricas em Tempo Real</h2>
+                  <span class="text-[11px] font-mono text-slate-400">API Endpoint: <code id="apiEndpointLabel" class="text-electric-400">/api/v1/meters/kit-consolidated/telemetry</code></span>
+                </div>
+
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr class="border-b border-navy-800 text-slate-400 font-mono text-[11px]">
+                        <th class="py-2.5 px-3">Grandeza</th>
+                        <th class="py-2.5 px-3 text-rose-400">Fase A</th>
+                        <th class="py-2.5 px-3 text-amber-400">Fase B</th>
+                        <th class="py-2.5 px-3 text-blue-400">Fase C</th>
+                        <th class="py-2.5 px-3 text-emerald-400">Total / Neutro</th>
+                      </tr>
+                    </thead>
+                    <tbody id="electricalTableBody" class="divide-y divide-navy-800/70 font-mono">
+                      <!-- Populated dynamically via JS -->
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             TELA 3: SAÚDE DE ATIVOS INDUSTRIAIS (MOTORES, CAPACITORES, COMPRESSORES)
+             ========================================================= -->
+        <section id="view-ativos" class="tab-view hidden space-y-6">
+          
+          <!-- Asset Selector Pills -->
+          <div class="flex flex-wrap items-center justify-between gap-4 bg-navy-900 border border-navy-800 p-4 rounded-2xl">
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="selectAsset('bomba')" data-asset="bomba" class="asset-pill px-4 py-2 rounded-xl text-xs font-semibold bg-electric-500 text-navy-950 transition">
+                Bomba / Motor 150 cv (Sensor #02)
+              </button>
+              <button onclick="selectAsset('capacitores')" data-asset="capacitores" class="asset-pill px-4 py-2 rounded-xl text-xs font-medium bg-navy-850 text-slate-300 hover:bg-navy-800 border border-navy-700 transition">
+                Banco de Capacitores 300 kVAr (Sensor #03)
+              </button>
+              <button onclick="selectAsset('compressor')" data-asset="compressor" class="asset-pill px-4 py-2 rounded-xl text-xs font-medium bg-navy-850 text-slate-300 hover:bg-navy-800 border border-navy-700 transition">
+                Compressor Centrífugo 02 (Sensor #04)
+              </button>
+            </div>
+            <span class="text-xs font-mono text-slate-400">Assinatura Elétrica: <strong class="text-electric-400">60 True RMS/s</strong></span>
+          </div>
+
+          <!-- ATIVO 1: MOTOR / BOMBA RECIRCULAÇÃO -->
+          <div id="asset-bomba" class="asset-panel space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <!-- Health Score & Diagnostics -->
+              <div class="bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold text-white">Health Score do Ativo</span>
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/20 text-amber-400 border border-amber-500/30">ATENÇÃO</span>
+                  </div>
+                  <div class="flex items-center gap-4 my-4">
+                    <div class="w-20 h-20 rounded-2xl bg-amber-500/10 border-2 border-amber-400 flex flex-col items-center justify-center">
+                      <span class="text-2xl font-bold font-mono text-amber-400">74%</span>
+                      <span class="text-[9px] font-mono text-slate-400">SCORE</span>
+                    </div>
+                    <div class="space-y-1 text-xs">
+                      <p class="font-semibold text-white">Motor WEG W22 150 cv • 440V</p>
+                      <p class="text-slate-400">Corrente Nominal: <span class="font-mono text-slate-200">182,0 A</span></p>
+                      <p class="text-slate-400">Assimetria Atual: <span class="font-mono text-amber-400">4,8% (Lim: 3%)</span></p>
+                    </div>
+                  </div>
+                  <div class="bg-navy-950 border border-navy-800 rounded-xl p-3 text-xs space-y-2">
+                    <p class="font-semibold text-amber-400">Diagnóstico de Assinatura (ESA):</p>
+                    <p class="text-slate-300 leading-relaxed">Oscilação periódica de ±8,5 A na envoltória True RMS (60/s) indica <strong>cavitação hidráulica</strong> ou folga mecânica no acoplamento.</p>
+                  </div>
+                </div>
+                <button onclick="openOsModal('Sensor #02 — Bomba Recirculação 01 (150 cv)', 'Assimetria de corrente de 4,8% e oscilação de cavitação na envoltória True RMS.')" class="mt-4 w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-navy-950 font-semibold text-xs transition">
+                  Gerar Ordem de Inspeção Mecânica
+                </button>
+              </div>
+
+              <!-- High-Resolution True RMS Envelope Chart -->
+              <div class="lg:col-span-2 bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div>
+                    <h3 class="text-sm font-semibold text-white">Envoltória de Corrente True RMS (Janela de 1 Segundo — 60 Amostras/s)</h3>
+                    <p class="text-xs text-slate-400">Modulação de corrente revelando cavitação incipiente antes da falha por vibração</p>
+                  </div>
+                  <span class="text-[11px] font-mono text-electric-400 bg-electric-500/10 px-2.5 py-1 rounded-lg">19k amostras/ciclo</span>
+                </div>
+                <div class="relative h-64 w-full">
+                  <canvas id="motorRmsChart"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ATIVO 2: BANCO DE CAPACITORES AUTOMÁTICO -->
+          <div id="asset-capacitores" class="asset-panel hidden space-y-6">
+            <div class="bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg">
+              <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+                <div>
+                  <h3 class="text-sm font-semibold text-white">Monitoramento de Estágios — Banco Automático 300 kVAr (6 x 50 kVAr)</h3>
+                  <p class="text-xs text-slate-400">Medição de potência reativa injetada, corrente por estágio e risco de ressonância harmônica</p>
+                </div>
+                <div class="flex items-center gap-3 text-xs font-mono">
+                  <span class="px-3 py-1.5 rounded-xl bg-navy-950 border border-navy-800 text-slate-300">
+                    Reativo Injetado: <strong id="capTotalKvar" class="text-electric-400">211,4 kVAr</strong> / 250 kVAr
+                  </span>
+                </div>
+              </div>
+
+              <!-- Grid de 6 Estágios -->
+              <div id="capacitorStagesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- Populated via JS -->
+              </div>
+            </div>
+          </div>
+
+          <!-- ATIVO 3: COMPRESSOR CENTRÍFUGO (CARGA VS VAZIO) -->
+          <div id="asset-compressor" class="asset-panel hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div class="bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg space-y-4">
+                <h3 class="text-sm font-semibold text-white">Eficiência Operacional — Compressor 02</h3>
+                <p class="text-xs text-slate-400">Identificação automática de regime em Carga vs. Alívio (No-Load) via assinatura elétrica</p>
+                
+                <div class="space-y-3 pt-2">
+                  <div class="bg-navy-950 p-3.5 rounded-xl border border-navy-800">
+                    <span class="text-[11px] text-slate-400 block">Tempo em Carga Útil (Load)</span>
+                    <span class="text-xl font-bold font-mono text-emerald-400">78,0% <span class="text-xs font-normal text-slate-400">(18,7 h/dia)</span></span>
+                  </div>
+                  <div class="bg-navy-950 p-3.5 rounded-xl border border-amber-500/30">
+                    <span class="text-[11px] text-slate-400 block">Tempo em Vazio (No-Load Waste)</span>
+                    <span class="text-xl font-bold font-mono text-amber-400">22,0% <span class="text-xs font-normal text-slate-400">(5,3 h/dia • 44,2 kW)</span></span>
+                  </div>
+                </div>
+                <p class="text-xs text-slate-300 bg-navy-850 p-3 rounded-xl border border-navy-700">
+                  <strong>Recomendação IA:</strong> Ajustar banda morta de pressão para reduzir ciclos em vazio. Economia estimada: <strong class="text-emerald-400">R$ 2.180/mês</strong>.
+                </p>
+              </div>
+
+              <div class="lg:col-span-2 bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg">
+                <h3 class="text-sm font-semibold text-white mb-1">Perfil de Potência Ativa — Ciclos Carga vs. Vazio</h3>
+                <p class="text-xs text-slate-400 mb-4">Patamares de ~168 kW (comprimindo) vs. ~44 kW (motor girando em vazio)</p>
+                <div class="relative h-64 w-full">
+                  <canvas id="compressorChart"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </section>
+
+        <!-- =========================================================
+             TELA 4: QUALIDADE DE ENERGIA & EVENTOS (POWER QUALITY LOGS + PRODIST + ITIC)
+             ========================================================= -->
+        <section id="view-qualidade" class="tab-view hidden space-y-6">
+          
+          <!-- Indicadores Regulatórios PRODIST Módulo 8 (ANEEL) -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <!-- PRODIST 1: DTT% (THD-V) -->
+            <div class="bg-navy-900 border border-navy-800 rounded-2xl p-4 shadow-lg">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs font-medium text-slate-400">Distorção Harmônica (DTT%)</span>
+                <span id="prodistThdBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">PRODIST OK</span>
+              </div>
+              <div class="flex items-baseline justify-between mt-1">
+                <span id="prodistThdVal" class="text-2xl font-bold font-mono text-white">3,4%</span>
+                <span class="text-[11px] font-mono text-slate-400">Limite BT/MT: ≤ 8,0%</span>
+              </div>
+              <div class="w-full h-1.5 bg-navy-950 rounded-full overflow-hidden mt-3 border border-navy-800">
+                <div id="prodistThdBar" class="h-full bg-emerald-400 rounded-full transition-all duration-500" style="width: 42%"></div>
+              </div>
+              <div class="text-[10px] text-slate-500 mt-1.5 flex justify-between font-mono">
+                <span>5ª Ord: 2,1%</span>
+                <span>7ª Ord: 1,4%</span>
+                <span>3ª Ord: 0,9%</span>
+              </div>
+            </div>
+
+            <!-- PRODIST 2: Desequilíbrio de Tensão (FD%) -->
+            <div class="bg-navy-900 border border-navy-800 rounded-2xl p-4 shadow-lg">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs font-medium text-slate-400">Desequilíbrio Tensão (FD%)</span>
+                <span id="prodistFdBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">PRODIST OK</span>
+              </div>
+              <div class="flex items-baseline justify-between mt-1">
+                <span id="prodistFdVal" class="text-2xl font-bold font-mono text-white">0,85%</span>
+                <span class="text-[11px] font-mono text-slate-400">Limite ANEEL: ≤ 2,0%</span>
+              </div>
+              <div class="w-full h-1.5 bg-navy-950 rounded-full overflow-hidden mt-3 border border-navy-800">
+                <div id="prodistFdBar" class="h-full bg-emerald-400 rounded-full transition-all duration-500" style="width: 42.5%"></div>
+              </div>
+              <div class="text-[10px] text-slate-500 mt-1.5 flex justify-between font-mono">
+                <span id="prodistFdSub">Vneg / Vpos: 0,0085</span>
+                <span>IEC 61000-4-30</span>
+              </div>
+            </div>
+
+            <!-- PRODIST 3: VTCD (Sags & Swells) -->
+            <div class="bg-navy-900 border border-navy-800 rounded-2xl p-4 shadow-lg">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs font-medium text-slate-400">Eventos VTCD (24h)</span>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">CURVA ITIC</span>
+              </div>
+              <div class="flex items-baseline justify-between mt-1">
+                <span id="prodistVtcdVal" class="text-2xl font-bold font-mono text-amber-400">5</span>
+                <span id="prodistVtcdSub" class="text-[11px] font-mono text-slate-400">4 Sags • 1 Swell</span>
+              </div>
+              <div class="w-full h-1.5 bg-navy-950 rounded-full overflow-hidden mt-3 border border-navy-800">
+                <div class="h-full bg-amber-400 rounded-full" style="width: 60%"></div>
+              </div>
+              <div class="text-[10px] text-slate-500 mt-1.5 flex justify-between font-mono">
+                <span id="prodistVtcdCritical" class="text-rose-400">1 Crítico (Fora ITIC)</span>
+                <span>Min: 74,2% Vnom</span>
+              </div>
+            </div>
+
+            <!-- PRODIST 4: Sobrecorrente de Neutro & Sequência -->
+            <div class="bg-navy-900 border border-navy-800 rounded-2xl p-4 shadow-lg">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs font-medium text-slate-400">Corrente de Neutro (In)</span>
+                <span id="prodistNeutralBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">ATENÇÃO</span>
+              </div>
+              <div class="flex items-baseline justify-between mt-1">
+                <span id="prodistNeutralVal" class="text-2xl font-bold font-mono text-white">28,4 A</span>
+                <span class="text-[11px] font-mono text-slate-400">Seq: ABC (Direta)</span>
+              </div>
+              <div class="w-full h-1.5 bg-navy-950 rounded-full overflow-hidden mt-3 border border-navy-800">
+                <div id="prodistNeutralBar" class="h-full bg-amber-400 rounded-full transition-all duration-500" style="width: 71%"></div>
+              </div>
+              <div class="text-[10px] text-slate-500 mt-1.5 flex justify-between font-mono">
+                <span>Harmônicas 3ª Ordem</span>
+                <span>60 True RMS/s</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Curva Interativa ITIC / CBEMA + Energia Fundamental vs Harmônica -->
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            
+            <!-- Gráfico Interativo Curva ITIC / CBEMA -->
+            <div class="xl:col-span-7 bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg flex flex-col">
+              <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <h2 class="text-sm font-semibold text-white">Curva de Tolerância ITIC / CBEMA (VTCD)</h2>
+                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-electric-500/15 text-electric-400 border border-electric-500/30">ESCALA LOG (ms)</span>
+                  </div>
+                  <p class="text-xs text-slate-400">Classificação de afundamentos (Sags) e elevações (Swells) capturados pelo medidor</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-3 text-[11px]">
+                  <span class="flex items-center gap-1.5 text-slate-300">
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Interno (Planta)
+                  </span>
+                  <span class="flex items-center gap-1.5 text-slate-300">
+                    <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Externo (Concessionária)
+                  </span>
+                </div>
+              </div>
+
+              <div class="relative h-72 w-full">
+                <canvas id="iticChart"></canvas>
+              </div>
+
+              <div class="mt-3 pt-3 border-t border-navy-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                <span>Zona Central: <strong class="text-emerald-400">Operação Normal (Sem Trip)</strong></span>
+                <span>Abaixo da Curva Inferior: <strong class="text-rose-400">Risco de Desarme de Inversores/CLPs</strong></span>
+              </div>
+            </div>
+
+            <!-- Gráfico Energia Fundamental vs Harmônica -->
+            <div class="xl:col-span-5 bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg flex flex-col">
+              <h2 class="text-sm font-semibold text-white mb-1">Energia Fundamental vs. Harmônica (kW)</h2>
+              <p class="text-xs text-slate-400 mb-4">Separação espectral via FFT embarcada (19k amostras/ciclo)</p>
+              <div class="relative h-72 w-full my-auto">
+                <canvas id="harmonicsChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tabela Filtrável de Logs de Eventos Oscilográficos -->
+          <div class="bg-navy-900 border border-navy-800 rounded-2xl p-5 shadow-lg flex flex-col">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 class="text-sm font-semibold text-white">Power Quality Event Logs (Oscilografia & Eventos)</h2>
+                <p id="pqLogsSubtitle" class="text-xs text-slate-400">Exibindo eventos capturados por todos os 5 sensores do kit piloto</p>
+              </div>
+              <select id="pqFilterSelect" onchange="filterPqLogs(this.value)" class="bg-navy-950 border border-navy-700 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-electric-400">
+                <option value="ALL">Todos os Tipos de Evento</option>
+                <option value="SAG">Afundamento de Tensão (SAG)</option>
+                <option value="SWELL">Elevação de Tensão (SWELL)</option>
+                <option value="OI">Sobrecorrente / Neutro (OI)</option>
+                <option value="HAR">Distorção Harmônica (HAR)</option>
+              </select>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="border-b border-navy-800 text-slate-400 text-[11px]">
+                    <th class="py-2.5 px-3">Timestamp</th>
+                    <th class="py-2.5 px-3">Sensor / Ponto</th>
+                    <th class="py-2.5 px-3">Evento</th>
+                    <th class="py-2.5 px-3">Amplitude / Duração</th>
+                    <th class="py-2.5 px-3">Origem / Zona ITIC</th>
+                    <th class="py-2.5 px-3">Diagnóstico Agêntico XMA.IA</th>
+                  </tr>
+                </thead>
+                <tbody id="pqLogsBody" class="divide-y divide-navy-800/70 font-mono text-[11px]">
+                  <!-- Populated via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // =========================================================================
+    // ESTADO GLOBAL & PERFIS DOS 5 SENSORES DO KIT PILOTO (API UFPE / XMA.IA)
+    // =========================================================================
+    let isLive = true;
+    let isUnbalanced = false;
+    let currentTab = 'executivo';
+    let currentSensorId = 'all';
+
+    // Perfis completos para cada sensor do Kit de 5 dispositivos
+    const sensorsCatalog = {
+      all: {
+        id: 'all',
+        shortName: 'Visão Consolidada (Kit 5 Sensores)',
+        sidebarTag: 'KIT 5 SENSORES',
+        meshHop: '5 Nós → Conc.',
+        chipTemp: '41,8°C',
+        rtc: 60.0,
+        rtp: 1.0,
+        apiSlug: 'kit-consolidated',
+        activeKw: 1428.5,
+        apparentKva: 1519.7,
+        demandMax: 1700,
+        demandLabel: 'Demanda Atual vs. Contratada',
+        trendText: '-3,2% vs. turno anterior',
+        pf: 0.942,
+        pfNature: 'Indutivo',
+        reactiveKvar: 512.4,
+        kpi4Label: 'Custo Evitado (Mês Atual)',
+        kpi4Value: '38.490,00',
+        kpi4Sub: 'Multa reativo evitada + OEE',
+        kpi4Tag: 'ROI 4,2 meses',
+        loadCurveActive: [1210,1195,1190,1205,1220,1260,1340,1410,1465,1490,1510,1485,1440,1470,1495,1480,1450,1360,1345,1350,1390,1428,1380,1290],
+        loadCurveReactive: [430,425,420,428,435,450,480,505,525,540,548,530,515,522,535,528,518,470,465,468,490,512,485,450],
+        effMain: '114,8',
+        effUnit: 'kWh / ton',
+        effBadge: 'Meta: ≤ 118,0 kWh/ton • -2,7% (Ótimo)',
+        effFooterLabel: 'Produção acumulada (24h):',
+        effFooterValue: '298,4 toneladas',
+        effBreakdown: [
+          { name: 'Sensor #05 — Inversores Forno Float', val: '58,4 kWh/t (51%)', pct: 51, color: 'bg-electric-400' },
+          { name: 'Sensor #02 — Bomba Recirculação 01', val: '34,2 kWh/t (30%)', pct: 30, color: 'bg-amber-400' },
+          { name: 'Sensor #04 — Compressor Centrífugo 02', val: '22,2 kWh/t (19%)', pct: 19, color: 'bg-indigo-400' }
+        ],
+        phasor: { va: 226.7, angVa: 0.0, vb: 224.1, angVb: -120.2, vc: 226.5, angVc: 119.8, ia: 10.20, angIa: -18.4, ib: 31.80, angIb: -142.1, ic: 22.20, angIc: 101.5 },
+        prodist: { thd: 3.4, fd: 0.85, vtcdCount: 5, vtcdSub: '4 Sags • 1 Swell', vtcdCrit: '1 Crítico (Fora ITIC)', neutral: 28.4, neutralStatus: 'ATENÇÃO' },
+        targetAsset: 'bomba',
+        insights: [
+          {
+            severity: 'ALTA', color: 'amber', time: 'Há 14 min',
+            title: 'Sensor #02 — Bomba Recirculação 01 (Motor 150 cv)',
+            desc: 'Aumento de +14,2% na potência ativa sem aumento de vazão nas últimas 48h, acompanhado de oscilação na envoltória True RMS (60/s) característica de cavitação incipiente.',
+            actionTab: 'ativos', actionAsset: 'bomba', actionLabel: 'Ver Assinatura Elétrica →',
+            osTitle: 'Sensor #02 — Bomba Recirculação 01 (150 cv)',
+            osDesc: 'Aumento de 14,2% na potência ativa sem variação de carga + oscilação True RMS indicando cavitação/desgaste de rolamento.'
+          },
+          {
+            severity: 'CRÍTICA', color: 'rose', time: 'Há 42 min',
+            title: 'Sensor #03 — Banco de Capacitores Automático (300 kVAr)',
+            desc: 'Estágio #04 (50 kVAr) acionado, porém injeção reativa medida foi de apenas 11,4 kVAr (-77% do nominal). Célula capacitiva degradada com risco de multa por reativo.',
+            actionTab: 'ativos', actionAsset: 'capacitores', actionLabel: 'Inspecionar Estágios →',
+            osTitle: 'Sensor #03 — Banco de Capacitores QGBT-01 (Estágio #04)',
+            osDesc: 'Perda de 77% da capacitância nominal no Estágio 04 (50 kVAr -> 11,4 kVAr). Substituir célula capacitiva e verificar contator.'
+          }
+        ]
+      },
+      s1: {
+        id: 's1',
+        shortName: 'Sensor #01 — QGBT Geral / Subestação',
+        sidebarTag: 'SENSOR #01 • QGBT',
+        meshHop: 'Direto → Conc.',
+        chipTemp: '39,4°C',
+        rtc: 200.0,
+        rtp: 1.0,
+        apiSlug: 'sensor-01-qgbt',
+        activeKw: 842.0,
+        apparentKva: 891.0,
+        demandMax: 1000,
+        demandLabel: 'Demanda Barramento QGBT-01',
+        trendText: '-1,8% dentro da banda contratada',
+        pf: 0.945,
+        pfNature: 'Indutivo',
+        reactiveKvar: 291.2,
+        kpi4Label: 'Custo Energia QGBT (Dia)',
+        kpi4Value: '11.840,00',
+        kpi4Sub: 'Tarifa Horossazonal Verde',
+        kpi4Tag: 'FP Conforme',
+        loadCurveActive: [710,705,700,715,730,760,810,850,880,895,910,890,860,875,890,885,860,790,785,790,820,842,810,750],
+        loadCurveReactive: [240,238,235,240,248,260,280,295,305,312,315,305,295,300,308,302,295,265,260,262,278,291,275,250],
+        effMain: '98,4',
+        effUnit: '% Disponib.',
+        effBadge: 'Qualidade de Entrega Concessionária: Alta',
+        effFooterLabel: 'Energia Acumulada Mês:',
+        effFooterValue: '465.440 kWh',
+        effBreakdown: [
+          { name: 'Alimentador Forno & Sopradores', val: '54% da carga', pct: 54, color: 'bg-electric-400' },
+          { name: 'Utilidades (Bombas + Ar Comprimido)', val: '31% da carga', pct: 31, color: 'bg-emerald-400' },
+          { name: 'Serviços Auxiliares & Iluminação', val: '15% da carga', pct: 15, color: 'bg-indigo-400' }
+        ],
+        phasor: { va: 227.2, angVa: 0.0, vb: 226.4, angVb: -120.0, vc: 227.0, angVc: 120.1, ia: 6.18, angIa: -19.0, ib: 6.24, angIb: -139.2, ic: 6.12, angIc: 100.8 },
+        prodist: { thd: 2.8, fd: 0.42, vtcdCount: 2, vtcdSub: '2 Sags • 0 Swells', vtcdCrit: '0 Críticos (Dentro ITIC)', neutral: 8.2, neutralStatus: 'NORMAL' },
+        targetAsset: 'bomba',
+        insights: [
+          {
+            severity: 'INFO', color: 'amber', time: 'Há 1h',
+            title: 'Sensor #01 — Auditoria PRODIST Módulo 8 (QGBT Geral)',
+            desc: 'Registrados 2 afundamentos leves de tensão provenientes da rede externa (concessionária) durante a madrugada, ambos absorvidos dentro da zona segura da Curva ITIC.',
+            actionTab: 'qualidade', actionAsset: 'bomba', actionLabel: 'Ver na Curva ITIC →',
+            osTitle: 'Relatório Auditoria Concessionária — QGBT-01',
+            osDesc: 'Exportar log oscilográfico de VTCDs externos capturados pelo Sensor #01 para registro junto à distribuidora.'
+          }
+        ]
+      },
+      s2: {
+        id: 's2',
+        shortName: 'Sensor #02 — Bomba Recirculação 01 (150 cv)',
+        sidebarTag: 'SENSOR #02 • BOMBA',
+        meshHop: 'Rep. 01 → Conc.',
+        chipTemp: '44,6°C',
+        rtc: 40.0,
+        rtp: 1.0,
+        apiSlug: 'sensor-02-bomba-01',
+        activeKw: 95.2,
+        apparentKva: 109.4,
+        demandMax: 110,
+        demandLabel: 'Carregamento Motor (Nominal 110 kW)',
+        trendText: '+14,2% anomalia mecânica',
+        pf: 0.870,
+        pfNature: 'Indutivo',
+        reactiveKvar: 53.8,
+        kpi4Label: 'Perda Estimada Ineficiência',
+        kpi4Value: '1.940,00',
+        kpi4Sub: 'Sobrecarga por cavitação/atrito',
+        kpi4Tag: 'Manutenção Req.',
+        loadCurveActive: [82,82,83,82,83,84,85,86,88,89,91,92,93,94,94,95,95,94,95,95,96,95.2,95,94],
+        loadCurveReactive: [44,44,45,44,45,46,46,47,48,49,50,51,51,52,52,53,53,52,53,53,54,53.8,53,52],
+        effMain: '74,0',
+        effUnit: '% Health Score',
+        effBadge: 'Alerta: Assimetria Corrente 4,8% (Lim: 3%)',
+        effFooterLabel: 'Horas Operação Contínua:',
+        effFooterValue: '4.120 horas',
+        effBreakdown: [
+          { name: 'Rendimento Hidráulico-Elétrico', val: '74% (Degradado)', pct: 74, color: 'bg-amber-400' },
+          { name: 'Margem Térmica Enrolamento', val: '82% (Estável)', pct: 82, color: 'bg-electric-400' },
+          { name: 'Estabilidade Envoltória 60 RMS/s', val: '61% (Oscilando)', pct: 61, color: 'bg-rose-400' }
+        ],
+        phasor: { va: 225.1, angVa: 0.0, vb: 221.8, angVb: -120.5, vc: 224.9, angVc: 119.6, ia: 3.42, angIa: -29.5, ib: 3.98, angIb: -151.0, ic: 3.35, angIc: 90.2 },
+        prodist: { thd: 3.1, fd: 1.15, vtcdCount: 1, vtcdSub: '1 Sag • 0 Swells', vtcdCrit: '0 Críticos', neutral: 14.6, neutralStatus: 'ATENÇÃO' },
+        targetAsset: 'bomba',
+        insights: [
+          {
+            severity: 'ALTA', color: 'amber', time: 'Há 14 min',
+            title: 'Sensor #02 — Cavitação Detectada na Bomba Recirculação 01',
+            desc: 'A envoltória de 60 valores True RMS/s detectou modulação cíclica de ±8,5 A acompanhada de assimetria de 4,8% entre fases. Indício forte de cavitação ou desgaste de rolamento.',
+            actionTab: 'ativos', actionAsset: 'bomba', actionLabel: 'Abrir Gráfico 60 RMS/s →',
+            osTitle: 'Sensor #02 — Bomba Recirculação 01 (150 cv)',
+            osDesc: 'Assimetria de corrente de 4,8% e oscilação de cavitação detectadas pelo Sensor #02. Inspecionar selo mecânico, rolamentos e válvula de sucção.'
+          }
+        ]
+      },
+      s3: {
+        id: 's3',
+        shortName: 'Sensor #03 — Banco de Capacitores Automático',
+        sidebarTag: 'SENSOR #03 • CAP.',
+        meshHop: 'Direto → Conc.',
+        chipTemp: '43,2°C',
+        rtc: 100.0,
+        rtp: 1.0,
+        apiSlug: 'sensor-03-capacitores',
+        activeKw: 6.4,
+        apparentKva: 211.5,
+        demandMax: 300,
+        demandLabel: 'Potência Reativa Injetada (kVAr)',
+        trendText: '-38,6 kVAr déficit Estágio #04',
+        pf: 0.030,
+        pfNature: 'Capacitivo',
+        reactiveKvar: -211.4,
+        kpi4Label: 'Risco Multa Reativo Excedente',
+        kpi4Value: '4.620,00',
+        kpi4Sub: 'Projeção fatura se FP < 0,92',
+        kpi4Tag: 'Estágio #04 Falha',
+        loadCurveActive: [5,5,5,5,6,6,6,6,7,7,7,7,6,6,7,7,6,6,6,6,6,6.4,6,5],
+        loadCurveReactive: [150,150,150,150,200,200,250,250,250,250,250,250,211,211,211,211,211,211,211,211,211,211.4,211,200],
+        effMain: '68,0',
+        effUnit: '% Integridade',
+        effBadge: 'Estágio #04 com perda de 77% capacitância',
+        effFooterLabel: 'Estágios Ativos Agora:',
+        effFooterValue: '5 de 6 (211,4 kVAr)',
+        effBreakdown: [
+          { name: 'Estágios #01, #02, #03 e #05 (Saudáveis)', val: '197,0 kVAr (98,5%)', pct: 98, color: 'bg-emerald-400' },
+          { name: 'Estágio #04 (Célula Degradada)', val: '11,4 kVAr (22,8%)', pct: 23, color: 'bg-rose-400' },
+          { name: 'Índice de Segurança contra Ressonância', val: '88% (Seguro)', pct: 88, color: 'bg-electric-400' }
+        ],
+        phasor: { va: 227.5, angVa: 0.0, vb: 227.1, angVb: -120.0, vc: 227.4, angVc: 120.0, ia: 3.12, angIa: 88.2, ib: 2.45, angIb: -31.8, ic: 3.10, angIc: -151.5 },
+        prodist: { thd: 4.1, fd: 0.65, vtcdCount: 1, vtcdSub: '0 Sags • 1 Swell', vtcdCrit: '0 Críticos', neutral: 11.4, neutralStatus: 'NORMAL' },
+        targetAsset: 'capacitores',
+        insights: [
+          {
+            severity: 'CRÍTICA', color: 'rose', time: 'Há 42 min',
+            title: 'Sensor #03 — Perda de Capacitância no Estágio #04',
+            desc: 'O controlador fechou o contator K4 (50 kVAr), mas o Sensor #03 mediu apenas 11,4 kVAr. Há risco de queda do Fator de Potência global abaixo de 0,92 no pico de carga.',
+            actionTab: 'ativos', actionAsset: 'capacitores', actionLabel: 'Gerenciar Estágios →',
+            osTitle: 'Sensor #03 — Banco de Capacitores QGBT-01 (Estágio #04)',
+            osDesc: 'Substituir unidade capacitiva 50 kVAr / 440V no Estágio #04 devido à perda de 77% de capacitância.'
+          }
+        ]
+      },
+      s4: {
+        id: 's4',
+        shortName: 'Sensor #04 — Compressor Centrífugo 02',
+        sidebarTag: 'SENSOR #04 • COMP.',
+        meshHop: 'Rep. 02 → Conc.',
+        chipTemp: '40,1°C',
+        rtc: 80.0,
+        rtp: 1.0,
+        apiSlug: 'sensor-04-compressor-02',
+        activeKw: 168.4,
+        apparentKva: 185.0,
+        demandMax: 200,
+        demandLabel: 'Potência Ativa Compressor (250 cv)',
+        trendText: '78% em carga • 22% em vazio',
+        pf: 0.910,
+        pfNature: 'Indutivo',
+        reactiveKvar: 76.6,
+        kpi4Label: 'Desperdício No-Load (Mês)',
+        kpi4Value: '2.180,00',
+        kpi4Sub: '5,3h/dia operando em alívio',
+        kpi4Tag: 'Otimizar Banda',
+        loadCurveActive: [165,168,44,43,169,172,170,45,167,169,171,168,44,166,170,172,169,165,166,168,170,168.4,165,162],
+        loadCurveReactive: [75,76,38,37,77,78,77,39,76,77,78,76,38,75,77,78,76,75,75,76,77,76.6,75,74],
+        effMain: '91,0',
+        effUnit: '% Health Score',
+        effBadge: 'Assinatura mecânica saudável • Oportunidade No-Load',
+        effFooterLabel: 'Consumo em Vazio (24h):',
+        effFooterValue: '234,2 kWh improdutivos',
+        effBreakdown: [
+          { name: 'Tempo em Carga Útil (Load)', val: '78% (18,7h)', pct: 78, color: 'bg-emerald-400' },
+          { name: 'Tempo em Vazio / Alívio (No-Load)', val: '22% (5,3h)', pct: 22, color: 'bg-amber-400' },
+          { name: 'Estabilidade Corrente de Partida', val: '95% (Normal)', pct: 95, color: 'bg-electric-400' }
+        ],
+        phasor: { va: 226.2, angVa: 0.0, vb: 225.8, angVb: -120.1, vc: 226.1, angVc: 119.9, ia: 3.10, angIa: -24.2, ib: 3.14, angIb: -144.5, ic: 3.08, angIc: 95.6 },
+        prodist: { thd: 2.6, fd: 0.52, vtcdCount: 0, vtcdSub: '0 Sags • 0 Swells', vtcdCrit: '0 Críticos', neutral: 4.1, neutralStatus: 'NORMAL' },
+        targetAsset: 'compressor',
+        insights: [
+          {
+            severity: 'OTIMIZAÇÃO', color: 'amber', time: 'Há 2h',
+            title: 'Sensor #04 — Otimização de Regime em Vazio (Compressor 02)',
+            desc: 'O algoritmo de Energy Footprint identificou que o compressor permanece 22% do turno em regime No-Load (consumindo 44,2 kW sem comprimir ar). Ajustar a pressão de alívio gera economia de R$ 2.180/mês.',
+            actionTab: 'ativos', actionAsset: 'compressor', actionLabel: 'Ver Ciclos Carga/Vazio →',
+            osTitle: 'Sensor #04 — Ajuste Setpoint Pressão Compressor 02',
+            osDesc: 'Revisar banda morta de pressão e verificar possíveis vazamentos na linha de ar comprimido (22% de operação em vazio).'
+          }
+        ]
+      },
+      s5: {
+        id: 's5',
+        shortName: 'Sensor #05 — Inversores Linha Float / Forno',
+        sidebarTag: 'SENSOR #05 • VFDs',
+        meshHop: 'Rep. 01 → Conc.',
+        chipTemp: '45,1°C',
+        rtc: 150.0,
+        rtp: 1.0,
+        apiSlug: 'sensor-05-inversores',
+        activeKw: 316.5,
+        apparentKva: 344.0,
+        demandMax: 400,
+        demandLabel: 'Carga Barramento Inversores (VFDs)',
+        trendText: 'THD-V 5,8% • Pico Neutro 38,4A',
+        pf: 0.920,
+        pfNature: 'Distorcido',
+        reactiveKvar: 134.8,
+        kpi4Label: 'Potência Harmônica Medida',
+        kpi4Value: '18,4 kW',
+        kpi4Sub: '5ª, 7ª e 11ª ordens (Retificadores)',
+        kpi4Tag: 'Monitorar THD',
+        loadCurveActive: [310,312,310,314,315,318,320,322,325,324,322,320,318,319,321,320,318,315,314,315,316,316.5,315,312],
+        loadCurveReactive: [130,131,130,132,133,135,136,138,140,139,138,136,135,136,137,136,135,133,132,133,134,134.8,133,131],
+        effMain: '94,2',
+        effUnit: '% Fundamental',
+        effBadge: '5,8% Potência Harmônica • Filtro Ativo Recomendado',
+        effFooterLabel: 'Corrente de Neutro Pico:',
+        effFooterValue: '38,4 A (3ª Ordem)',
+        effBreakdown: [
+          { name: 'Energia Fundamental Útil (60 Hz)', val: '316,5 kW (94,2%)', pct: 94, color: 'bg-electric-400' },
+          { name: 'Energia Harmônica (5ª/7ª Ordem)', val: '18,4 kW (5,8%)', pct: 18, color: 'bg-rose-400' },
+          { name: 'Imunidade a Sags (Curva ITIC)', val: '1 Afundamento Crítico', pct: 70, color: 'bg-amber-400' }
+        ],
+        phasor: { va: 224.8, angVa: 0.0, vb: 220.4, angVb: -120.8, vc: 225.2, angVc: 119.4, ia: 3.12, angIa: -21.0, ib: 3.48, angIb: -144.2, ic: 3.05, angIc: 99.1 },
+        prodist: { thd: 5.8, fd: 1.42, vtcdCount: 3, vtcdSub: '3 Sags • 0 Swells', vtcdCrit: '1 Crítico (74,2% Vnom)', neutral: 38.4, neutralStatus: 'CRÍTICO' },
+        targetAsset: 'bomba',
+        insights: [
+          {
+            severity: 'ALTA', color: 'rose', time: 'Há 28 min',
+            title: 'Sensor #05 — Afundamento Crítico (Fora ITIC) & Harmônicas',
+            desc: 'Capturado afundamento de tensão para 74,2% Vnom durante 220 ms no barramento dos inversores (fora da curva de tolerância ITIC), além de THD-V em 5,8%.',
+            actionTab: 'qualidade', actionAsset: 'bomba', actionLabel: 'Analisar Curva ITIC →',
+            osTitle: 'Sensor #05 — Inspeção Filtros Harmônicos & Barramento CC Inversores',
+            osDesc: 'Verificar reatores de linha e parametrização de ride-through dos inversores após evento VTCD crítico (74,2% Vnom / 220ms).'
+          }
+        ]
+      }
+    };
+
+    const telemetryState = { ...sensorsCatalog.all.phasor, rtc: 60.0, rtp: 1.0, freq: 60.01 };
+
+    // Logs de Qualidade de Energia com coordenadas para a Curva ITIC/CBEMA
+    const pqLogsData = [
+      { sensorId: 's5', sensorName: 'Sensor #05 (Inversores)', time: '14:22:08.412', type: 'SAG', label: 'Afundamento Severo Fase B', detail: '74,2% Vnom (163,2 V) • 220 ms', origin: 'Interno (Partida Carga)', iticZone: 'FORA ITIC (Risco Trip)', iticColor: 'rose', durationMs: 220, voltagePct: 74.2, isExternal: false, action: 'Risco de trip no barramento CC dos VFDs' },
+      { sensorId: 's1', sensorName: 'Sensor #01 (QGBT Geral)', time: '11:05:41.109', type: 'SAG', label: 'Afundamento Rede Concessionária', detail: '84,5% Vnom (185,9 V) • 140 ms', origin: 'Externo (Concessionária)', iticZone: 'ZONA SEGURA ITIC', iticColor: 'emerald', durationMs: 140, voltagePct: 84.5, isExternal: true, action: 'Registrado para auditoria PRODIST' },
+      { sensorId: 's5', sensorName: 'Sensor #05 (Inversores)', time: '09:41:12.305', type: 'OI', label: 'Sobrecorrente de Neutro', detail: 'In = 38,4 A (Harmônicas 3ª ord.)', origin: 'Interno (Cargas Não-Lineares)', iticZone: 'ALERTA TÉRMICO', iticColor: 'amber', durationMs: 2400, voltagePct: 98.5, isExternal: false, action: 'Verificar desequilíbrio e filtros' },
+      { sensorId: 's3', sensorName: 'Sensor #03 (Banco Cap.)', time: '08:47:19.880', type: 'SWELL', label: 'Elevação Transitória Manobra', detail: '116,4% Vnom (256,1 V) • 35 ms', origin: 'Interno (Chaveamento Cap.)', iticZone: 'ZONA SEGURA ITIC', iticColor: 'emerald', durationMs: 35, voltagePct: 116.4, isExternal: false, action: 'Transitório de chaveamento amortecido' },
+      { sensorId: 's2', sensorName: 'Sensor #02 (Bomba 01)', time: '06:18:04.712', type: 'SAG', label: 'Queda Tensão Partida Direta', detail: '88,0% Vnom (193,6 V) • 480 ms', origin: 'Interno (Partida Motor)', iticZone: 'ZONA SEGURA ITIC', iticColor: 'emerald', durationMs: 480, voltagePct: 88.0, isExternal: false, action: 'Corrente Inrush 612 A dentro do esperado' },
+      { sensorId: 's1', sensorName: 'Sensor #01 (QGBT Geral)', time: '03:12:55.004', type: 'SAG', label: 'Afundamento Trifásico Externo', detail: '89,2% Vnom (196,2 V) • 85 ms', origin: 'Externo (Concessionária)', iticZone: 'ZONA SEGURA ITIC', iticColor: 'emerald', durationMs: 85, voltagePct: 89.2, isExternal: true, action: 'Distúrbio externo sem impacto na linha' }
+    ];
+
+    const capacitorStages = [
+      { id: 1, nominal: 50, measured: 49.4, active: true, status: 'OK' },
+      { id: 2, nominal: 50, measured: 49.1, active: true, status: 'OK' },
+      { id: 3, nominal: 50, measured: 48.8, active: true, status: 'OK' },
+      { id: 4, nominal: 50, measured: 11.4, active: true, status: 'FALHA' },
+      { id: 5, nominal: 50, measured: 49.7, active: true, status: 'OK' },
+      { id: 6, nominal: 50, measured: 0.0,  active: false, status: 'STANDBY' }
+    ];
+
+    // =========================================================================
+    // SELETOR GLOBAL DOS 5 SENSORES DO KIT
+    // =========================================================================
+    function selectSensor(sensorId) {
+      currentSensorId = sensorId;
+      const cfg = sensorsCatalog[sensorId];
+      if (!cfg) return;
+
+      // Atualiza visual das pílulas de seleção
+      document.querySelectorAll('.sensor-pill').forEach(pill => {
+        if (pill.dataset.sensor === sensorId) {
+          pill.className = 'sensor-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold font-mono bg-electric-500 text-navy-950 shadow-md transition flex items-center gap-1.5';
+        } else {
+          pill.className = 'sensor-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium font-mono bg-navy-850 text-slate-300 border border-navy-700 hover:border-electric-400/50 transition flex items-center gap-1.5';
+        }
+      });
+
+      // Atualiza Breadcrumbs e Badges Edge
+      document.getElementById('breadcrumbSensor').textContent = cfg.shortName;
+      document.getElementById('sidebarSensorTag').textContent = cfg.sidebarTag;
+      document.getElementById('sidebarMeshHop').textContent = cfg.meshHop;
+      document.getElementById('sidebarChipTemp').textContent = cfg.chipTemp;
+      document.getElementById('sidebarRatioTag').textContent = `${cfg.rtc} / ${cfg.rtp}`;
+
+      document.getElementById('edgeBadgeTemp').textContent = cfg.chipTemp;
+      document.getElementById('edgeBadgeMesh').textContent = cfg.meshHop;
+      document.getElementById('edgeBadgeRatio').textContent = `${cfg.rtc}/${cfg.rtp}`;
+
+      // Atualiza KPIs Executivos
+      document.getElementById('kpi1Label').textContent = `Potência Ativa (${cfg.sidebarTag})`;
+      document.getElementById('kpiActivePower').textContent = cfg.activeKw.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      document.getElementById('kpi1Trend').textContent = cfg.trendText;
+      document.getElementById('kpi1Apparent').textContent = `${cfg.apparentKva.toLocaleString('pt-BR', { minimumFractionDigits: 1 })} kVA`;
+
+      const pctDem = Math.min(100, Math.round((Math.abs(cfg.activeKw) / cfg.demandMax) * 100));
+      document.getElementById('kpi2Label').textContent = cfg.demandLabel;
+      document.getElementById('kpi2Badge').textContent = `${pctDem}%`;
+      document.getElementById('kpiDemand').textContent = Math.round(cfg.activeKw).toLocaleString('pt-BR');
+      document.getElementById('kpiDemandMax').textContent = `/ ${cfg.demandMax.toLocaleString('pt-BR')} kW`;
+      document.getElementById('demandBar').style.width = `${pctDem}%`;
+      document.getElementById('kpi2Margin').innerHTML = `Margem: <strong class="text-slate-200">${Math.max(0, Math.round(cfg.demandMax - cfg.activeKw))} kW</strong>`;
+
+      document.getElementById('kpiPowerFactor').textContent = cfg.pf.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+      document.getElementById('kpi3Nature').textContent = cfg.pfNature;
+      document.getElementById('kpi3Reactive').textContent = `${cfg.reactiveKvar.toLocaleString('pt-BR', { minimumFractionDigits: 1 })} kVAr`;
+
+      document.getElementById('kpi4Label').textContent = cfg.kpi4Label;
+      document.getElementById('kpi4Value').textContent = cfg.kpi4Value;
+      document.getElementById('kpi4Sub').textContent = cfg.kpi4Sub;
+      document.getElementById('kpi4Tag').textContent = cfg.kpi4Tag;
+
+      // Atualiza Eficiência Específica
+      document.getElementById('effMainValue').textContent = cfg.effMain;
+      document.getElementById('effUnit').textContent = cfg.effUnit;
+      document.getElementById('effBadge').textContent = cfg.effBadge;
+      document.getElementById('effFooterLabel').textContent = cfg.effFooterLabel;
+      document.getElementById('effFooterValue').textContent = cfg.effFooterValue;
+
+      const breakdownEl = document.getElementById('effBreakdownContainer');
+      breakdownEl.innerHTML = cfg.effBreakdown.map(b => `
+        <div>
+          <div class="flex justify-between mb-1">
+            <span class="text-slate-300">${b.name}</span>
+            <span class="font-mono text-slate-200">${b.val}</span>
+          </div>
+          <div class="w-full h-1.5 bg-navy-950 rounded-full overflow-hidden">
+            <div class="h-full ${b.color} rounded-full transition-all duration-500" style="width: ${b.pct}%"></div>
+          </div>
+        </div>
+      `).join('');
+
+      // Atualiza Insights Agênticos (Console MA.IA)
+      const insightsEl = document.getElementById('agenticInsightsGrid');
+      insightsEl.innerHTML = cfg.insights.map(ins => {
+        const borderCol = ins.color === 'rose' ? 'border-rose-500/40' : 'border-amber-500/40';
+        const badgeCol = ins.color === 'rose'
+          ? 'bg-rose-500/20 text-rose-400 border-rose-500/30'
+          : 'bg-amber-500/20 text-amber-400 border-amber-500/30';
+        return `
+          <div class="bg-navy-950/90 border ${borderCol} rounded-2xl p-4 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="px-2.5 py-0.5 rounded-lg text-[10px] font-mono font-bold border ${badgeCol}">
+                  ${ins.severity} • AGENTE XMA.IA
+                </span>
+                <span class="text-[11px] font-mono text-slate-500">${ins.time}</span>
+              </div>
+              <h3 class="text-sm font-semibold text-white mb-1">${ins.title}</h3>
+              <p class="text-xs text-slate-300 leading-relaxed">${ins.desc}</p>
+            </div>
+            <div class="flex items-center justify-between pt-3 border-t border-navy-800">
+              <button onclick="switchTab('${ins.actionTab}'); selectAsset('${ins.actionAsset}')" class="text-xs text-electric-400 hover:underline font-medium">
+                ${ins.actionLabel}
+              </button>
+              <button onclick="openOsModal('${ins.osTitle}', '${ins.osDesc}')" class="px-3.5 py-2 rounded-xl bg-electric-500 hover:bg-electric-400 text-navy-950 font-semibold text-xs transition shadow-md flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                Abrir OS no Mendix
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Atualiza Gráfico Curva de Carga
+      if (loadCurveChartInstance) {
+        document.getElementById('loadCurveTitle').textContent = `Curva de Carga 24h — ${cfg.shortName}`;
+        loadCurveChartInstance.data.datasets[0].data = cfg.loadCurveActive;
+        loadCurveChartInstance.data.datasets[1].data = cfg.loadCurveReactive;
+        loadCurveChartInstance.update();
+      }
+
+      // Atualiza Estado Trifásico, Diagrama Fasorial e RTC/RTP
+      Object.assign(telemetryState, cfg.phasor);
+      telemetryState.rtc = cfg.rtc;
+      telemetryState.rtp = cfg.rtp;
+      isUnbalanced = false;
+      document.getElementById('rtcInput').value = cfg.rtc.toFixed(4);
+      document.getElementById('rtpInput').value = cfg.rtp.toFixed(4);
+      document.getElementById('apiEndpointLabel').textContent = `/api/v1/meters/${cfg.apiSlug}/telemetry`;
+      renderPhasorDiagram();
+      renderElectricalTable();
+
+      // Seleciona o ativo correspondente na Aba 3
+      selectAsset(cfg.targetAsset);
+
+      // Atualiza Indicadores PRODIST, Curva ITIC e Logs de Qualidade de Energia
+      updateProdistAndItic(cfg);
+      filterPqLogs(document.getElementById('pqFilterSelect').value);
+
+      showToast(`Visualizando telemetria: ${cfg.shortName}`, 'info');
+    }
+
+    function updateProdistAndItic(cfg) {
+      const p = cfg.prodist;
+      document.getElementById('prodistThdVal').textContent = `${p.thd.toFixed(1).replace('.', ',')}%`;
+      document.getElementById('prodistThdBar').style.width = `${Math.min(100, (p.thd / 8.0) * 100)}%`;
+      const thdBadge = document.getElementById('prodistThdBadge');
+      if (p.thd > 5.0) {
+        thdBadge.textContent = 'ATENÇÃO THD';
+        thdBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30';
+        document.getElementById('prodistThdBar').className = 'h-full bg-amber-400 rounded-full transition-all duration-500';
+      } else {
+        thdBadge.textContent = 'PRODIST OK';
+        thdBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+        document.getElementById('prodistThdBar').className = 'h-full bg-emerald-400 rounded-full transition-all duration-500';
+      }
+
+      document.getElementById('prodistFdVal').textContent = `${p.fd.toFixed(2).replace('.', ',')}%`;
+      document.getElementById('prodistFdSub').textContent = `Vneg / Vpos: ${(p.fd / 100).toFixed(4)}`;
+      document.getElementById('prodistFdBar').style.width = `${Math.min(100, (p.fd / 2.0) * 100)}%`;
+
+      document.getElementById('prodistVtcdVal').textContent = p.vtcdCount;
+      document.getElementById('prodistVtcdSub').textContent = p.vtcdSub;
+      document.getElementById('prodistVtcdCritical').textContent = p.vtcdCrit;
+
+      document.getElementById('prodistNeutralVal').textContent = `${p.neutral.toFixed(1).replace('.', ',')} A`;
+      document.getElementById('prodistNeutralBar').style.width = `${Math.min(100, (p.neutral / 45) * 100)}%`;
+      const nBadge = document.getElementById('prodistNeutralBadge');
+      if (p.neutralStatus === 'CRÍTICO') {
+        nBadge.textContent = 'CRÍTICO';
+        nBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-rose-500/15 text-rose-400 border border-rose-500/30';
+        document.getElementById('prodistNeutralBar').className = 'h-full bg-rose-500 rounded-full transition-all duration-500';
+      } else if (p.neutralStatus === 'ATENÇÃO') {
+        nBadge.textContent = 'ATENÇÃO';
+        nBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30';
+        document.getElementById('prodistNeutralBar').className = 'h-full bg-amber-400 rounded-full transition-all duration-500';
+      } else {
+        nBadge.textContent = 'NORMAL';
+        nBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+        document.getElementById('prodistNeutralBar').className = 'h-full bg-emerald-400 rounded-full transition-all duration-500';
+      }
+
+      // Atualiza pontos plotados na Curva ITIC / CBEMA
+      if (iticChartInstance) {
+        const sensorEvents = currentSensorId === 'all'
+          ? pqLogsData
+          : pqLogsData.filter(e => e.sensorId === currentSensorId);
+
+        const internalPts = sensorEvents
+          .filter(e => !e.isExternal)
+          .map(e => ({ x: e.durationMs, y: e.voltagePct, label: `${e.sensorName}: ${e.label} (${e.voltagePct}% / ${e.durationMs}ms)` }));
+
+        const externalPts = sensorEvents
+          .filter(e => e.isExternal)
+          .map(e => ({ x: e.durationMs, y: e.voltagePct, label: `${e.sensorName}: ${e.label} (${e.voltagePct}% / ${e.durationMs}ms)` }));
+
+        iticChartInstance.data.datasets[2].data = internalPts;
+        iticChartInstance.data.datasets[3].data = externalPts;
+        iticChartInstance.update();
+      }
+    }
+
+    // =========================================================================
+    // NAVEGAÇÃO & CONTROLES DE INTERFACE
+    // =========================================================================
+    function switchTab(tabId) {
+      currentTab = tabId;
+      document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+      const target = document.getElementById(`view-${tabId}`);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        if (btn.dataset.tab === tabId) {
+          btn.className = 'nav-btn active flex items-center gap-3 px-3.5 py-3 rounded-xl text-xs font-semibold bg-electric-500/15 text-electric-400 border border-electric-500/30 transition text-left';
+        } else {
+          btn.className = 'nav-btn flex items-center gap-3 px-3.5 py-3 rounded-xl text-xs font-medium text-slate-300 hover:bg-navy-850 border border-transparent transition text-left';
+        }
+      });
+
+      const titles = {
+        executivo: 'Visão Executiva & Eficiência Operacional',
+        trifasico: 'Diagnóstico Elétrico Trifásico & Comissionamento',
+        ativos: 'Saúde de Ativos Industriais (Assinatura Elétrica)',
+        qualidade: 'Qualidade de Energia, PRODIST Módulo 8 & Curva ITIC'
+      };
+      document.getElementById('pageTitle').textContent = titles[tabId] || titles.executivo;
+
+      // Fecha menu mobile após seleção
+      const nav = document.getElementById('navLinks');
+      if (window.innerWidth < 1024) nav.classList.add('hidden');
+    }
+
+    function toggleMobileMenu() {
+      const nav = document.getElementById('navLinks');
+      nav.classList.toggle('hidden');
+      nav.classList.add('flex');
+    }
+
+    function handlePlantChange(val) {
+      const names = {
+        vivix_forno: 'Forno Float & Utilidades',
+        vivix_sub: 'Subestação Principal 13.8kV',
+        vivix_comp: 'Central de Ar Comprimido'
+      };
+      document.getElementById('breadcrumbPlant').textContent = names[val] || val;
+      showToast(`Contexto alterado para ${names[val]}`, 'info');
+    }
+
+    function toggleLiveStream() {
+      isLive = !isLive;
+      const dot = document.getElementById('liveDot');
+      const txt = document.getElementById('liveText');
+      if (isLive) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
+        txt.textContent = 'AO VIVO (1s)';
+        showToast('Streaming MQTT em tempo real retomado', 'success');
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        txt.textContent = 'PAUSADO';
+        showToast('Leitura congelada para análise fasorial', 'info');
+      }
+    }
+
+    // =========================================================================
+    // CÁLCULOS FASORIAIS & MATRIZ TRIFÁSICA
+    // =========================================================================
+    function degToRad(deg) {
+      return (deg * Math.PI) / 180;
+    }
+
+    function radToDeg(rad) {
+      return (rad * 180) / Math.PI;
+    }
+
+    function calculateNeutralCurrent() {
+      const { ia, angIa, ib, angIb, ic, angIc, rtc } = telemetryState;
+      const re = ia * Math.cos(degToRad(angIa)) + ib * Math.cos(degToRad(angIb)) + ic * Math.cos(degToRad(angIc));
+      const im = ia * Math.sin(degToRad(angIa)) + ib * Math.sin(degToRad(angIb)) + ic * Math.sin(degToRad(angIc));
+      const magSec = Math.hypot(re, im);
+      const ang = radToDeg(Math.atan2(im, re));
+      return {
+        magPrimary: magSec * rtc,
+        angle: ang
+      };
+    }
+
+    function renderPhasorDiagram() {
+      const container = document.getElementById('phasorVectors');
+      if (!container) return;
+
+      const { va, angVa, vb, angVb, vc, angVc, ia, angIa, ib, angIb, ic, angIc } = telemetryState;
+      const neutral = calculateNeutralCurrent();
+
+      const drawVector = (mag, maxMag, maxRadius, angleDeg, color, width, dash, markerId, label) => {
+        const r = Math.min(maxRadius, (mag / maxMag) * maxRadius);
+        const rad = degToRad(-angleDeg); // SVG Y cresce para baixo
+        const x = r * Math.cos(rad);
+        const y = r * Math.sin(rad);
+        const lx = (r + 14) * Math.cos(rad);
+        const ly = (r + 14) * Math.sin(rad);
+        return `
+          <line x1="0" y1="0" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"
+                stroke="${color}" stroke-width="${width}" ${dash ? `stroke-dasharray="${dash}"` : ''}
+                marker-end="url(#${markerId})" />
+          <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="${color}" font-size="10"
+                font-family="JetBrains Mono, monospace" font-weight="600" text-anchor="middle" dominant-baseline="middle">
+            ${label}
+          </text>
+        `;
+      };
+
+      const maxI = Math.max(ia, ib, ic, 10) * 1.15;
+      let svgHtml = '';
+      // Tensões (V)
+      svgHtml += drawVector(va, 250, 125, angVa, '#EF4444', 2.5, null, 'arrowVa', 'Va');
+      svgHtml += drawVector(vb, 250, 125, angVb, '#EAB308', 2.5, null, 'arrowVb', 'Vb');
+      svgHtml += drawVector(vc, 250, 125, angVc, '#3B82F6', 2.5, null, 'arrowVc', 'Vc');
+      // Correntes (I)
+      svgHtml += drawVector(ia, maxI, 92, angIa, '#FCA5A5', 2, '4 2', 'arrowIa', 'Ia');
+      svgHtml += drawVector(ib, maxI, 92, angIb, '#FDE047', 2, '4 2', 'arrowIb', 'Ib');
+      svgHtml += drawVector(ic, maxI, 92, angIc, '#93C5FD', 2, '4 2', 'arrowIc', 'Ic');
+      // Neutro calculado
+      const neutralSec = neutral.magPrimary / (telemetryState.rtc || 1);
+      svgHtml += drawVector(neutralSec, maxI, 80, neutral.angle, '#34D399', 2, '2 2', 'arrowIn', 'In');
+
+      container.innerHTML = svgHtml;
+
+      const neutralEl = document.getElementById('neutralCalcDisplay');
+      if (neutralEl) {
+        neutralEl.textContent = `${neutral.magPrimary.toFixed(2).replace('.', ',')} A ∠ ${neutral.angle.toFixed(1).replace('.', ',')}°`;
+      }
+    }
+
+    function simulateUnbalance() {
+      isUnbalanced = !isUnbalanced;
+      const btn = document.getElementById('btnSimulateUnbalance');
+      if (isUnbalanced) {
+        telemetryState.vb = telemetryState.va * 0.89;
+        telemetryState.ib = telemetryState.ia * 1.48;
+        telemetryState.angIb -= 12.0;
+        btn.textContent = 'Restaurar Equilíbrio';
+        btn.classList.add('border-amber-400', 'text-amber-400');
+        showToast('Simulação: Afundamento e sobrecarga na Fase B aplicados', 'info');
+      } else {
+        const cfg = sensorsCatalog[currentSensorId];
+        Object.assign(telemetryState, cfg.phasor);
+        btn.textContent = 'Simular Desequilíbrio';
+        btn.classList.remove('border-amber-400', 'text-amber-400');
+        showToast('Fasores restaurados para o perfil nominal do sensor', 'success');
+      }
+      renderPhasorDiagram();
+      renderElectricalTable();
+    }
+
+    function applyRatioConfig() {
+      const rtc = parseFloat(document.getElementById('rtcInput').value) || 60;
+      const rtp = parseFloat(document.getElementById('rtpInput').value) || 1;
+      telemetryState.rtc = rtc;
+      telemetryState.rtp = rtp;
+      document.getElementById('sidebarRatioTag').textContent = `${rtc} / ${rtp}`;
+      document.getElementById('edgeBadgeRatio').textContent = `${rtc}/${rtp}`;
+      renderElectricalTable();
+      showToast(`Relações atualizadas no concentrador: RTC=${rtc.toFixed(4)} | RTP=${rtp.toFixed(4)}`, 'success');
+    }
+
+    function renderElectricalTable() {
+      const tbody = document.getElementById('electricalTableBody');
+      if (!tbody) return;
+
+      const neutral = calculateNeutralCurrent();
+      const { va, angVa, vb, angVb, vc, angVc, ia, angIa, ib, angIb, ic, angIc, rtc, rtp } = telemetryState;
+
+      const calcPhasePower = (v, i, angV, angI) => {
+        const phi = degToRad(angV - angI);
+        const s = (v * i * rtc * rtp) / 1000;
+        const p = s * Math.cos(phi);
+        const q = s * Math.sin(phi);
+        const fp = Math.cos(phi);
+        return { p, q, s, fp };
+      };
+
+      const pa = calcPhasePower(va, ia, angVa, angIa);
+      const pb = calcPhasePower(vb, ib, angVb, angIb);
+      const pc = calcPhasePower(vc, ic, angVc, angIc);
+
+      const totP = pa.p + pb.p + pc.p;
+      const totQ = pa.q + pb.q + pc.q;
+      const totS = pa.s + pb.s + pc.s;
+      const totFp = totS > 0 ? totP / totS : 1;
+
+      const fmt = (n, d = 2) => n.toFixed(d).replace('.', ',');
+
+      tbody.innerHTML = `
+        <tr class="hover:bg-navy-850/50">
+          <td class="py-2.5 px-3 font-sans text-slate-300">Tensão Fase-Neutro (V)</td>
+          <td class="py-2.5 px-3 text-white">${fmt(va * rtp, 1)} V</td>
+          <td class="py-2.5 px-3 text-white">${fmt(vb * rtp, 1)} V</td>
+          <td class="py-2.5 px-3 text-white">${fmt(vc * rtp, 1)} V</td>
+          <td class="py-2.5 px-3 text-slate-400">Méd: ${fmt(((va + vb + vc) / 3) * rtp, 1)} V</td>
+        </tr>
+        <tr class="hover:bg-navy-850/50">
+          <td class="py-2.5 px-3 font-sans text-slate-300">Ângulo de Tensão (°)</td>
+          <td class="py-2.5 px-3 text-slate-300">${fmt(angVa, 1)}°</td>
+          <td class="py-2.5 px-3 text-slate-300">${fmt(angVb, 1)}°</td>
+          <td class="py-2.5 px-3 text-slate-300">${fmt(angVc, 1)}°</td>
+          <td class="py-2.5 px-3 text-emerald-400">Seq: ABC</td>
+        </tr>
+        <tr class="hover:bg-navy-850/50">
+          <td class="py-2.5 px-3 font-sans text-slate-300">Corrente Primária (A)</td>
+          <td class="py-2.5 px-3 text-white">${fmt(ia * rtc, 1)} A</td>
+          <td class="py-2.5 px-3 text-white">${fmt(ib * rtc, 1)} A</td>
+          <td class="py-2.5 px-3 text-white">${fmt(ic * rtc, 1)} A</td>
+          <td class="py-2.5 px-3 text-emerald-400 font-semibold">In: ${fmt(neutral.magPrimary, 1)} A</td>
+        </tr>
+        <tr class="hover:bg-navy-850/50">
+          <td class="py-2.5 px-3 font-sans text-slate-300">Ângulo de Corrente (°)</td>
+          <td class="py-2.5 px-3 text-slate-300">${fmt(angIa, 1)}°</td>
+          <td class="py-2.5 px-3 text-slate-300">${fmt(angIb, 1)}°</td>
+          <td class="py-2.5 px-3 text-slate-300">${fmt(angIc, 1)}°</td>
+          <td class="py-2.5 px-3 text-slate-400">∠ ${fmt(neutral.angle, 1)}°</td>
+        </tr>
+        <tr class="hover:bg-navy-850/50">
+          <td class="py-2.5 px-3 font-sans text-slate-300">Potência Ativa (kW)</td>
+          <td class="py-2.5 px-3 text-electric-400">${fmt(pa.p, 2)} kW</td>
+          <td class="py-2.5 px-3 text-electric-400">${fmt(pb.p, 2)} kW</td>
+          <td class="py-2.5 px-3 text-electric-400">${fmt(pc.p, 2)} kW</td>
+          <td class="py-2.5 px-3 text-electric-400 font-bold">${fmt(totP, 2)} kW</td>
+        </tr>
+        <tr class="hover:bg-navy-850/50">
+          <td class="py-2.5 px-3 font-sans text-slate-300">Potência Reativa (kVAr)</td>
+          <td class="py-2.5 px-3 text-amber-400">${fmt(pa.q, 2)} kVAr</td>
+          <td class="py-2.5 px-3 text-amber-400">${fmt(pb.q, 2)} kVAr</td>
+          <td class="py-2.5 px-3 text-amber-400">${fmt(pc.q, 2)} kVAr</td>
+          <td class="py-2.5 px-3 text-amber-400 font-bold">${fmt(totQ, 2)} kVAr</td>
+        </tr>
+        <tr class="hover:bg-navy-850/50">
+          <td class="py-2.5 px-3 font-sans text-slate-300">Fator de Potência (cos φ)</td>
+          <td class="py-2.5 px-3 text-slate-200">${fmt(pa.fp, 3)}</td>
+          <td class="py-2.5 px-3 text-slate-200">${fmt(pb.fp, 3)}</td>
+          <td class="py-2.5 px-3 text-slate-200">${fmt(pc.fp, 3)}</td>
+          <td class="py-2.5 px-3 text-emerald-400 font-bold">${fmt(totFp, 3)}</td>
+        </tr>
+      `;
+    }
+
+    // =========================================================================
+    // SAÚDE DE ATIVOS INDUSTRIAIS (MOTORES, CAPACITORES, COMPRESSORES)
+    // =========================================================================
+    function selectAsset(assetId) {
+      document.querySelectorAll('.asset-panel').forEach(p => p.classList.add('hidden'));
+      const panel = document.getElementById(`asset-${assetId}`);
+      if (panel) panel.classList.remove('hidden');
+
+      document.querySelectorAll('.asset-pill').forEach(pill => {
+        if (pill.dataset.asset === assetId) {
+          pill.className = 'asset-pill px-4 py-2 rounded-xl text-xs font-semibold bg-electric-500 text-navy-950 transition';
+        } else {
+          pill.className = 'asset-pill px-4 py-2 rounded-xl text-xs font-medium bg-navy-850 text-slate-300 hover:bg-navy-800 border border-navy-700 transition';
+        }
+      });
+    }
+
+    function renderCapacitorStages() {
+      const grid = document.getElementById('capacitorStagesGrid');
+      if (!grid) return;
+
+      let totalMeasured = 0;
+      grid.innerHTML = capacitorStages.map(st => {
+        if (st.active) totalMeasured += st.measured;
+        const isFail = st.status === 'FALHA';
+        const borderClass = isFail
+          ? 'border-rose-500/50 bg-rose-950/15'
+          : st.active
+            ? 'border-emerald-500/30 bg-navy-950/90'
+            : 'border-navy-800 bg-navy-950/50 opacity-75';
+
+        const badgeClass = isFail
+          ? 'bg-rose-500/20 text-rose-400 border-rose-500/30'
+          : st.active
+            ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+            : 'bg-slate-700/40 text-slate-400 border-slate-600/30';
+
+        return `
+          <div class="rounded-2xl border ${borderClass} p-4 flex flex-col justify-between gap-3">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs font-bold text-white">Estágio #0${st.id}</span>
+              <span class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold border ${badgeClass}">${st.status}</span>
+            </div>
+            <div class="flex items-baseline justify-between font-mono">
+              <div>
+                <span class="text-[10px] text-slate-400 block">MEDIDO</span>
+                <span class="text-lg font-bold ${isFail ? 'text-rose-400' : 'text-electric-400'}">${st.measured.toFixed(1).replace('.', ',')} kVAr</span>
+              </div>
+              <div class="text-right">
+                <span class="text-[10px] text-slate-400 block">NOMINAL</span>
+                <span class="text-xs text-slate-300">${st.nominal} kVAr</span>
+              </div>
+            </div>
+            <button onclick="toggleCapacitorStage(${st.id})" class="w-full py-1.5 rounded-xl text-[11px] font-medium bg-navy-850 hover:bg-navy-800 border border-navy-700 text-slate-200 transition">
+              ${st.active ? 'Desativar Contator' : 'Acionar Contator'}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      const totalEl = document.getElementById('capTotalKvar');
+      if (totalEl) {
+        totalEl.textContent = `${totalMeasured.toFixed(1).replace('.', ',')} kVAr`;
+      }
+    }
+
+    function toggleCapacitorStage(stageId) {
+      const st = capacitorStages.find(s => s.id === stageId);
+      if (!st) return;
+      st.active = !st.active;
+      if (!st.active) {
+        st.measured = 0.0;
+        st.status = 'STANDBY';
+      } else {
+        st.measured = st.id === 4 ? 11.4 : 49.2;
+        st.status = st.id === 4 ? 'FALHA' : 'OK';
+      }
+      renderCapacitorStages();
+      showToast(`Contator Estágio #0${stageId} ${st.active ? 'acionado' : 'desligado'} via Modbus`, 'info');
+    }
+
+    // =========================================================================
+    // MODAL ORDEM DE SERVIÇO (MENDIX) & TOASTS
+    // =========================================================================
+    function openOsModal(title, desc) {
+      document.getElementById('modalAssetTitle').textContent = title;
+      document.getElementById('modalAssetDesc').textContent = desc;
+      document.getElementById('modalNotes').value = `[XMA.IA Auto-Diagnóstico] ${desc}\nTelemetria capturada a 19.000 amostras/ciclo (60 True RMS/s). Solicita-se verificação preventiva em campo.`;
+      const modal = document.getElementById('osModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeOsModal() {
+      const modal = document.getElementById('osModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function confirmOsCreation() {
+      const osNum = Math.floor(48200 + Math.random() * 900);
+      closeOsModal();
+      showToast(`Ordem de Serviço #OS-${osNum} criada e sincronizada no portal Mendix!`, 'success');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+
+      const colors = {
+        success: 'bg-navy-900 border-emerald-500/50 text-emerald-300',
+        info: 'bg-navy-900 border-electric-500/50 text-slate-200',
+        warning: 'bg-navy-900 border-amber-500/50 text-amber-300'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-2xl text-xs font-medium flex items-center gap-2.5 transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.innerHTML = `
+        <span class="w-2 h-2 rounded-full ${type === 'success' ? 'bg-emerald-400' : 'bg-electric-400'}"></span>
+        <span>${message}</span>
+      `;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // =========================================================================
+    // QUALIDADE DE ENERGIA: TABELA FILTRÁVEL DE LOGS (POR SENSOR E TIPO)
+    // =========================================================================
+    function filterPqLogs(filterType) {
+      const tbody = document.getElementById('pqLogsBody');
+      if (!tbody) return;
+
+      const bySensor = currentSensorId === 'all'
+        ? pqLogsData
+        : pqLogsData.filter(item => item.sensorId === currentSensorId);
+
+      const filtered = filterType === 'ALL'
+        ? bySensor
+        : bySensor.filter(item => item.type === filterType);
+
+      const subEl = document.getElementById('pqLogsSubtitle');
+      if (subEl) {
+        subEl.textContent = currentSensorId === 'all'
+          ? `Exibindo ${filtered.length} eventos capturados pelos 5 sensores do kit piloto`
+          : `Exibindo ${filtered.length} eventos filtrados para ${sensorsCatalog[currentSensorId].shortName}`;
+      }
+
+      const badgeMap = {
+        amber: 'bg-amber-500/20 text-amber-400 border-amber-500/30',
+        rose: 'bg-rose-500/20 text-rose-400 border-rose-500/30',
+        emerald: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+      };
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="py-6 text-center text-slate-400 font-sans">
+              Nenhum evento registrado para este filtro no sensor selecionado.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(log => `
+        <tr class="hover:bg-navy-850/60 transition">
+          <td class="py-3 px-3 text-slate-400">${log.time}</td>
+          <td class="py-3 px-3 font-sans font-medium text-white">${log.sensorName}</td>
+          <td class="py-3 px-3">
+            <span class="px-2 py-0.5 rounded border text-[10px] font-bold bg-electric-500/15 text-electric-400 border-electric-500/30">${log.type}</span>
+            <span class="font-sans text-slate-300 ml-1">${log.label}</span>
+          </td>
+          <td class="py-3 px-3 text-slate-200">${log.detail}</td>
+          <td class="py-3 px-3">
+            <span class="px-2 py-0.5 rounded border text-[10px] font-bold ${badgeMap[log.iticColor]}">${log.iticZone}</span>
+            <span class="block font-sans text-[10px] text-slate-400 mt-0.5">${log.origin}</span>
+          </td>
+          <td class="py-3 px-3 font-sans text-electric-400">${log.action}</td>
+        </tr>
+      `).join('');
+    }
+
+    // =========================================================================
+    // INICIALIZAÇÃO DOS GRÁFICOS (CHART.JS)
+    // =========================================================================
+    let loadCurveChartInstance = null;
+    let iticChartInstance = null;
+
+    function initCharts() {
+      Chart.defaults.color = '#94A3B8';
+      Chart.defaults.borderColor = '#1E3052';
+      Chart.defaults.font.family = "'JetBrains Mono', monospace";
+
+      // 1. Gráfico Curva de Carga 24h
+      const ctxLoad = document.getElementById('loadCurveChart').getContext('2d');
+      const hours = ['00:00','01:00','02:00','03:00','04:00','05:00','06:00','07:00','08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:30','18:30','19:30','20:30','21:30','22:30','23:30'];
+
+      loadCurveChartInstance = new Chart(ctxLoad, {
+        type: 'line',
+        data: {
+          labels: hours,
+          datasets: [
+            {
+              label: 'Potência Ativa (kW)',
+              data: sensorsCatalog.all.loadCurveActive,
+              borderColor: '#38BDF8',
+              backgroundColor: 'rgba(56, 189, 248, 0.12)',
+              borderWidth: 2.5,
+              fill: true,
+              tension: 0.35,
+              pointRadius: 2
+            },
+            {
+              label: 'Potência Reativa (kVAr)',
+              data: sensorsCatalog.all.loadCurveReactive,
+              borderColor: '#FBBF24',
+              backgroundColor: 'transparent',
+              borderWidth: 2,
+              borderDash: [4, 4],
+              tension: 0.35,
+              pointRadius: 1.5
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0B1221',
+              borderColor: '#1E3052',
+              borderWidth: 1,
+              titleColor: '#F8FAFC'
+            }
+          },
+          scales: {
+            y: { beginAtZero: true, grid: { color: '#15223B' } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+
+      // 2. Gráfico Envoltória True RMS (Motor / Cavitação)
+      const ctxMotor = document.getElementById('motorRmsChart').getContext('2d');
+      const rmsSamples = Array.from({ length: 60 }, (_, idx) => {
+        const modulation = Math.sin(idx * 0.45) * 8.5 + (Math.random() - 0.5) * 2.2;
+        return +(154 + modulation).toFixed(1);
+      });
+      new Chart(ctxMotor, {
+        type: 'line',
+        data: {
+          labels: Array.from({ length: 60 }, (_, i) => `${i + 1}`),
+          datasets: [
+            {
+              label: 'Corrente RMS Fase B (A)',
+              data: rmsSamples,
+              borderColor: '#FBBF24',
+              backgroundColor: 'rgba(251, 191, 36, 0.12)',
+              borderWidth: 2,
+              fill: true,
+              tension: 0.3,
+              pointRadius: 1.5
+            },
+            {
+              label: 'Baseline Saudável (A)',
+              data: Array(60).fill(142.0),
+              borderColor: '#34D399',
+              borderDash: [5, 5],
+              borderWidth: 1.5,
+              pointRadius: 0
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { min: 130, max: 175, grid: { color: '#15223B' } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+
+      // 3. Gráfico Compressor (Ciclos Carga vs Vazio)
+      const ctxComp = document.getElementById('compressorChart').getContext('2d');
+      new Chart(ctxComp, {
+        type: 'line',
+        data: {
+          labels: hours,
+          datasets: [
+            {
+              label: 'Potência Ativa Compressor 02 (kW)',
+              data: sensorsCatalog.s4.loadCurveActive,
+              borderColor: '#38BDF8',
+              backgroundColor: 'rgba(56, 189, 248, 0.15)',
+              stepped: true,
+              fill: true,
+              borderWidth: 2
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true, max: 200, grid: { color: '#15223B' } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+
+      // 4. Gráfico Curva Interativa ITIC / CBEMA (VTCD)
+      const ctxItic = document.getElementById('iticChart').getContext('2d');
+      const iticUpper = [
+        { x: 1, y: 200 },
+        { x: 3, y: 140 },
+        { x: 3, y: 120 },
+        { x: 500, y: 120 },
+        { x: 500, y: 110 },
+        { x: 10000, y: 110 }
+      ];
+      const iticLower = [
+        { x: 20, y: 0 },
+        { x: 20, y: 70 },
+        { x: 500, y: 70 },
+        { x: 500, y: 80 },
+        { x: 10000, y: 80 },
+        { x: 10000, y: 90 }
+      ];
+
+      iticChartInstance = new Chart(ctxItic, {
+        type: 'scatter',
+        data: {
+          datasets: [
+            {
+              label: 'Limite Superior ITIC (Swell)',
+              data: iticUpper,
+              showLine: true,
+              stepped: 'before',
+              borderColor: 'rgba(56, 189, 248, 0.75)',
+              backgroundColor: 'rgba(56, 189, 248, 0.06)',
+              borderWidth: 2,
+              pointRadius: 0,
+              fill: 'end'
+            },
+            {
+              label: 'Limite Inferior ITIC (Sag)',
+              data: iticLower,
+              showLine: true,
+              stepped: 'before',
+              borderColor: 'rgba(56, 189, 248, 0.75)',
+              backgroundColor: 'rgba(244, 63, 94, 0.08)',
+              borderWidth: 2,
+              pointRadius: 0,
+              fill: 'start'
+            },
+            {
+              label: 'Eventos Internos (Planta)',
+              data: [],
+              backgroundColor: '#FBBF24',
+              borderColor: '#0B1221',
+              borderWidth: 2,
+              pointRadius: 7,
+              pointHoverRadius: 9
+            },
+            {
+              label: 'Eventos Externos (Concessionária)',
+              data: [],
+              backgroundColor: '#F43F5E',
+              borderColor: '#0B1221',
+              borderWidth: 2,
+              pointRadius: 7,
+              pointHoverRadius: 9
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0B1221',
+              borderColor: '#38BDF8',
+              borderWidth: 1,
+              callbacks: {
+                label: function(ctx) {
+                  const raw = ctx.raw;
+                  return raw && raw.label ? raw.label : `${ctx.dataset.label}: ${raw.y}% @ ${raw.x}ms`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              type: 'logarithmic',
+              min: 1,
+              max: 10000,
+              title: { display: true, text: 'Duração do Evento (ms — escala logarítmica)', color: '#94A3B8', font: { size: 11 } },
+              grid: { color: '#15223B' },
+              ticks: {
+                callback: function(value) {
+                  if ([1, 10, 20, 100, 500, 1000, 10000].includes(value)) {
+                    return value >= 1000 ? `${value / 1000}s` : `${value}ms`;
+                  }
+                  return null;
+                }
+              }
+            },
+            y: {
+              min: 0,
+              max: 160,
+              title: { display: true, text: 'Tensão (% Nominal)', color: '#94A3B8', font: { size: 11 } },
+              grid: { color: '#15223B' },
+              ticks: {
+                callback: (val) => `${val}%`
+              }
+            }
+          }
+        }
+      });
+
+      // 5. Gráfico Energia Fundamental vs Harmônica
+      const ctxHarm = document.getElementById('harmonicsChart').getContext('2d');
+      new Chart(ctxHarm, {
+        type: 'bar',
+        data: {
+          labels: ['#01 QGBT', '#02 Bomba', '#03 Cap.', '#04 Comp.', '#05 VFDs'],
+          datasets: [
+            {
+              label: 'Potência Fundamental (60Hz)',
+              data: [842, 95, 6, 168, 316],
+              backgroundColor: '#38BDF8',
+              borderRadius: 4
+            },
+            {
+              label: 'Potência Harmônica (Distorção)',
+              data: [11, 3, 4, 4, 18.4],
+              backgroundColor: '#F43F5E',
+              borderRadius: 4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { stacked: true, grid: { display: false } },
+            y: { stacked: true, grid: { color: '#15223B' } }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // LOOP DE ATUALIZAÇÃO EM TEMPO REAL (SIMULAÇÃO TELEMETRIA 1s)
+    // =========================================================================
+    function updateLiveTelemetry() {
+      const now = new Date();
+      document.getElementById('liveClock').textContent = now.toLocaleTimeString('pt-BR');
+
+      if (!isLive) return;
+
+      const cfg = sensorsCatalog[currentSensorId];
+      const jitter = (base, range) => base + (Math.random() - 0.5) * range;
+
+      const activeKw = jitter(cfg.activeKw, Math.max(0.4, cfg.activeKw * 0.005));
+      const pf = jitter(cfg.pf, 0.003);
+      const freq = jitter(60.01, 0.03);
+
+      document.getElementById('kpiActivePower').textContent = activeKw.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      document.getElementById('kpiDemand').textContent = Math.round(activeKw).toLocaleString('pt-BR');
+      document.getElementById('kpiPowerFactor').textContent = pf.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+      document.getElementById('freqDisplay').textContent = `${freq.toFixed(2).replace('.', ',')} Hz`;
+
+      telemetryState.va = jitter(cfg.phasor.va, 0.35);
+      telemetryState.vc = jitter(cfg.phasor.vc, 0.35);
+      if (!isUnbalanced) {
+        telemetryState.vb = jitter(cfg.phasor.vb, 0.35);
+        telemetryState.ib = jitter(cfg.phasor.ib, 0.15);
+      }
+      renderPhasorDiagram();
+      renderElectricalTable();
+    }
+
+    // =========================================================================
+    // BOOTSTRAP DA APLICAÇÃO
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      initCharts();
+      renderCapacitorStages();
+      selectSensor('all');
+      updateLiveTelemetry();
+      setInterval(updateLiveTelemetry, 1000);
+    });
+  </script>
+</body>
+</html>
